@@ -90,7 +90,7 @@ This is the sixth architectural shape the project has taken (see [Historical Arc
 |---|:-:|---|
 | Twelve dashboard sections (`components/views/`) | ✅ | Overview, Analytics, Processes, CPU, RAM, GPU, Overlay, Storage, Network, Battery, System, Updates — routed from `App.tsx` via `lib/sections.ts`. Overview, Network and Processes were redesigned in 2.7.3 (view-model tests + production build; not yet seen on screen) |
 | Overlay Drives tile (2.7.3) | ✅ built · ❌ not seen on real hardware | SSD/NVMe/HDD temperatures from `/api/system/sensors`, with each sensor and the drive's own limits; same readings as the Storage page, no backend change |
-| Background/startup preference UI (2.7.3) | ✅ built · ❌ not run on real hardware | `BehaviorPanel` (System page), `FirstRunDialog` (first launch of a fresh installation), `useStartupBehavior`; talks only to the shell commands below |
+| Background/startup preference UI (2.7.3) | ✅ built · ✅ confirmed on a real Windows PC 2026-10-18 · ❌ not run on a Linux desktop | `BehaviorPanel` (System page), `FirstRunDialog` (first launch of a fresh installation), `useStartupBehavior`; talks only to the shell commands below |
 | Shared design-system primitives (`components/common/Primitives.tsx`) | ✅ | One spacing scale, one type scale, one card shape, one responsive grid, including a reused `Unavailable` component for any unsupported metric |
 | Connection indicator | ✅ | `Live` → `Reconnecting` → `Offline`, driven by `useSystemMetrics` |
 | Analytics time-range selector (1h/6h/24h/7d) | ✅ | Backed by `/api/analytics/*`'s `minutes`/`window` query params |
@@ -111,9 +111,9 @@ This is the sixth architectural shape the project has taken (see [Historical Arc
 | `supervisor.rs` + `process.rs` service lifecycle | ✅ | `supervisor.rs` is Tauri-free (spawn, readiness, exit detection, stale-process cleanup, cancellation) and unit-tested; `process.rs` resolves the packaged backend from the resource directory and builds the command. Spawns the backend (`:5132`), polls `/health` every 100 ms (45 s upper bound only), reports a crashed child immediately, refuses to treat a foreign process on the port as the backend, reaps a stale backend from an uncleanly terminated run (Linux, verified via `/proc/<pid>/exe`). `get_service_status` is lock-free; start/stop run off the UI thread; stage timings go to `logs/startup.log` |
 | Windows Job Object orphan hardening | ✅ (Windows only) | The child gets its own Job with `KILL_ON_JOB_CLOSE`, so the backend dies with the app even on a crash |
 | `commands.rs` | ✅ | The *entire* frontend-facing shell surface: `start_services`, `stop_services`, `get_service_status`, `exit_app`, the updater helpers (`prepare_for_update`, `log_update_event`, `diagnose_update_check`) and, since 2.7.3, `get_startup_behavior`, `set_startup_behavior`, `begin_restart`; no `tauri-plugin-shell`, no generic command-execution capability |
-| Background / startup behaviour (2.7.3) | ✅ compiles, std-only parts tested · ❌ not run on Windows or a Linux desktop | `shell.rs` (tray, hide-on-close only with a working tray, quit), `settings.rs` (`settings.json`, fresh install vs. update decided from what is on disk), `autostart.rs` (Windows scheduled task, Run-key fallback; XDG autostart entry), `instance.rs` (one instance per user, loopback handshake that survives the app's own restart) |
-| Windows installer page (2.7.3) | ✅ compiles with `makensis` in the template's include order · ❌ not run | `installer-hooks.nsh`: first page of a fresh install only; skipped for `/UPDATE`, `/P`, silent installs, an existing install or an existing `settings.json`; writes `settings.json` only |
-| Administrator launch (UAC) | ✅ implemented (2.6.3) · ❌ not run on Windows | Release builds embed a `requireAdministrator` manifest via `build.rs` (`windows-app-manifest.xml`); children inherit the token, so one prompt per launch. `tauri dev` is deliberately not elevated. Not yet observed on a real Windows PC |
+| Background / startup behaviour (2.7.3) | ✅ compiles, std-only parts tested · ✅ confirmed on a real Windows PC 2026-10-18 · ❌ not run on a Linux desktop | `shell.rs` (tray, hide-on-close only with a working tray, quit), `settings.rs` (`settings.json`, fresh install vs. update decided from what is on disk), `autostart.rs` (Windows scheduled task, Run-key fallback; XDG autostart entry), `instance.rs` (one instance per user, loopback handshake that survives the app's own restart) |
+| Windows installer page (2.7.3) | ✅ compiles with `makensis` in the template's include order · ✅ confirmed on a real Windows PC 2026-10-18 | `installer-hooks.nsh`: first page of a fresh install only; skipped for `/UPDATE`, `/P`, silent installs, an existing install or an existing `settings.json`; writes `settings.json` only |
+| Administrator launch (UAC) | ✅ implemented (2.6.3) · ✅ confirmed on a real Windows PC 2026-10-18 | Release builds embed a `requireAdministrator` manifest via `build.rs` (`windows-app-manifest.xml`); children inherit the token, so one prompt per launch. `tauri dev` is deliberately not elevated. Observed working on a real Windows PC 2026-10-18 |
 | `CREATE_NO_WINDOW` on spawned children | ✅ | The backend no longer opens a visible console window on Windows (fixed in `2.1.1`) |
 | Readiness polling | ✅ | A single bounded loopback `GET /health` with `std::net` — no HTTP client crate (`ureq` was removed in 2.3.0) |
 
@@ -255,7 +255,8 @@ Both build jobs follow the same shape: native engine → self-contained backend 
 - `useSystemInfo`'s bounded retry and the frontend TypeScript for the GPU/System-Identity work — `tsc -b` and `oxlint` both clean; **not build-verified on the .NET side** (no `dotnet`/Windows toolchain available in the environment that wrote it)
 - **Automated tests (2.3.0):** native/Assembly ctest (every SSE2/AVX2 kernel vs a C++ reference at lengths 0–4099 with misaligned pointers, `memcpy` guard bytes, topology/storage/fan sanity, argument validation, the SIMD zero-iteration regression); 458 C# checks (analytics maths and JSON shape, torn lines, empty history, a full 86,400-row day, cancellation, managed native wrappers vs C# references); 6 Rust supervisor tests against a std-only fake service. All three run in CI (`tests.yml`) and gate releases. Each new Assembly kernel was mutation-tested — a deliberately broken kernel made the self-test fail.
 - **Run for real, on Linux, in the authoring environment:** the native tests natively and as a Windows x64 build under Wine; the C# suite on .NET 8; the actual backend started and every new/changed endpoint exercised (ready in about 1.2 s on a JIT development build); `tsc -b` clean.
-- **Still not run anywhere real:** an installed Windows/`.deb`/AppImage build; `tauri build`; the Windows-only C# (WMI provider and the drive-type change — compiled only by CI); the Windows native tests on MSVC; before/after startup timings
+- **Verified on a real Windows PC (owner-reported, 2026-10-18):** the in-app update works; CPU and GPU show real data with temperatures and usage; SSD/HDD temperatures, RAM and battery all work; sensors the hardware does not expose are shown as unavailable rather than invented. This was a manual check, not a scripted one, and covers one machine (Intel i7-12700H laptop with Intel Iris Xe).
+- **Still not run anywhere real:** an installed `.deb`/AppImage build; `tauri build`; the Windows native tests on MSVC (the Windows-only C# now runs on a real PC, see above); before/after startup timings
 
 ---
 
@@ -263,13 +264,13 @@ Both build jobs follow the same shape: native engine → self-contained backend 
 
 Implemented: automatic check at startup + every 6 h, manual check, Updates tab (installed vs new release notes, progress, optional auto-install), clean stop → install → relaunch sequence with service recovery on failure, minisign-signed installers, `latest.json` generated in `release.yml`'s `release` job and verified after publish, AppImage bundle-type stamping, release preflight for key/secret. See README "In-App Updates" for one-time key setup.
 
-Not yet verified on real machines: the full download/install/relaunch cycle on Windows and Linux against a real Release (signing + signature verification were verified locally with a throwaway key; Rust compiles; frontend builds).
+**Verified on a real Windows PC (2026-10-18): the in-app update works.** Not yet verified: the same cycle on Linux against a real Release (signing + signature verification were verified locally with a throwaway key; Rust compiles; frontend builds).
 
 ## ⚠️ Known Limitations
 
-- **Windows CPU temperature (2.6.3) is unverified on real hardware.** It comes from LibreHardwareMonitorLib and needs administrator rights plus, as far as I know for the pinned 0.9.6 library, the PawnIO driver; the app now says which is missing, but that driver requirement has not been confirmed against the library on a real PC. Check on an Intel Core i7-12700H and an AMD machine, elevated and not.
+- **Windows CPU temperature (2.6.3): confirmed working on a real Intel i7-12700H PC (2026-10-18); an AMD machine and the non-elevated case are still untested.** It comes from LibreHardwareMonitorLib and needs administrator rights plus, as far as I know for the pinned 0.9.6 library, the PawnIO driver; the app now says which is missing, but that driver requirement has not been confirmed against the library on a real PC. Check on an Intel Core i7-12700H and an AMD machine, elevated and not.
 - The Windows `EfficiencyClass` field used in `Engine/Cpp/platform/windows/cpu.cpp` needs a current Windows SDK (MSVC, as CI uses); older MinGW headers do not have it, so a MinGW cross-build of the repo as-is fails at that line.
-- Windows battery detail (capacity, voltage, health %, cycle count), DXGI-based GPU reads, and the new `Win32_VideoController`/`GPU Engine` GPU code are implemented but not hardware-verified.
+- Windows battery, DXGI-based GPU reads and the `Win32_VideoController`/`GPU Engine` GPU code were confirmed working on one real Windows PC (2026-10-18). Other hardware (AMD, NVIDIA, dual-GPU laptops) is still untested.
 - AMD GPU usage (native engine, Linux) is written but unverified on real hardware; fan RPM is correctly reported unavailable on hardware without an exposed sensor.
 - GPU detection is split across two unreconciled paths — the structured Windows `ISystemInfoProvider.GetGpus()` path and the older native-engine `/api/native/gpu` path (Linux's only GPU source). These have not been unified into one interface.
 - Multi-GPU engine-to-adapter attribution on Windows relies on parsing the `_phys_N_` segment of the performance counter's instance name — unverified against a real dual-GPU (integrated + discrete) Windows laptop.
@@ -334,20 +335,22 @@ Not yet verified on real machines: the full download/install/relaunch cycle on W
 
 ## 📝 Remaining Work
 
-- [ ] Hardware-verify the Windows battery IOCTL path, DXGI GPU reads, and the new `Win32_VideoController`/`GPU Engine` GPU code on a real Windows machine
+- [x] Hardware-verify the Windows battery IOCTL path, DXGI GPU reads, and the new `Win32_VideoController`/`GPU Engine` GPU code on a real Windows machine — confirmed on one PC 2026-10-18
 - [ ] Verify the AMD GPU sysfs path on real hardware
 - [ ] Verify multi-GPU engine-to-adapter attribution (`_phys_N_` parsing) on a real dual-GPU Windows laptop
 - [ ] Reconcile the two GPU detection paths (`ISystemInfoProvider.GetGpus()` vs. the native engine's `/api/native/gpu`) into one, and extend `GetGpus()` to Linux
 - [x] ~~Port `trend_analysis.py` into the analytics service~~ — superseded: the Python analytics service was removed and its CPU/network analysis now lives in `AnalyticsService.cs` (battery trends were never part of the HTTP contract and are not ported).
-- [ ] Verify the Linux Tauri packaging (`tauri build` producing `.deb`/`.AppImage`) end to end on real GitHub Actions infrastructure and a real Linux install, beyond this pass's own review of the workflow file
+- [x] Verify the Linux Tauri packaging end to end on a real Linux install — owner reports it works (2026-10-18). [ ] Still open: confirm the `release.yml` `build-linux` job itself on real GitHub Actions
 - [x] Retention/TTL for `data/snapshots/`: decided against (history keeps growing by design; the System page shows its size and Reset data clears it). Only the battery history is limited to 7 days.
 - [ ] Implement full SMART storage health (needs root)
-- [ ] Test the GPU page and Overlay tab on real AMD, Intel and NVIDIA hardware, Linux and Windows (incl. a hybrid laptop while gaming)
+- [ ] Test the GPU page and Overlay tab on real AMD, Intel and NVIDIA hardware, Linux and Windows (incl. a hybrid laptop while gaming) — Intel (Iris Xe, Windows) and NVIDIA (reported showing, 2026-10-18) done; AMD and a hybrid laptop under load still open
 - [ ] Delete the unused root-level analytics components in `frontend/src/components/` (see the 2026-10-05 note)
-- [ ] Take real startup timings from an installed build on Windows and Linux (`logs/startup.log` records the stages) and compare against the pre-2.3.0 behaviour
-- [ ] Run the Windows installer, `.deb` and AppImage on real machines: double-click launch, shutdown, restart, uninstall/reinstall, a stale backend left over from a crash
-- [ ] Compile and exercise the Windows-only C# (WMI provider, drive-type filter) and run the native tests on real Windows/MSVC — CI will do the compile, not a real-hardware run
-- [ ] Decide whether multi-day analytics needs down-sampling or pre-aggregation (measure a 7-day window first)
+- [x] Startup on an installed Windows build — owner reports it works (2026-10-18); no timing figures were recorded. [ ] Linux timings, and a numeric comparison against the pre-2.3.0 behaviour, are still open
+- [x] Windows installer on a real PC: double-click launch, shutdown, restart, uninstall/reinstall, a stale backend left over from a crash — owner reports all working (2026-10-18)
+- [x] The same on a real Linux machine — owner reports Linux works (2026-10-18); which of `.deb`/AppImage was used was not recorded
+- [x] Exercise the Windows-only C# (WMI provider, drive-type filter) on a real Windows PC — confirmed 2026-10-18 (drives, RAM, battery, GPU, CPU all report)
+- [ ] Run the native tests on real Windows/MSVC — CI does the compile, not a real-hardware run
+- [x] Decide whether multi-day analytics needs down-sampling or pre-aggregation — measured a 7-day window (604,800 samples): peak 627 MB; fixed in 2.7.4 by loading into compact arrays (peak 193 MB, identical results), so down-sampling is not needed
 - [x] Add frontend tests (`frontend/tests`, `npm test`, run by `tests.yml`)
 - [ ] Add a CI job that launches an installed build
 - [ ] Reconcile `/api/speed-test` (implemented, unused) with the frontend's client-side Cloudflare measurement — wire it in or remove it
@@ -556,3 +559,13 @@ Open: none of the above has run in a real installer yet (still true).
 - **Loading screen** tells the user the System tab has three startup options.
 - **Release number:** 2.7.3. The earlier 2.8.0 entry was never released (its CI run failed) and was folded into 2.7.3; all version files, lockfiles and docs say 2.7.3.
 - **Verified here:** see the final summary in the chat; same limits as above (nothing ran on real Windows or a Linux desktop).
+
+### 2026-10-18: Windows hardware check, and release 2.7.4 (memory)
+
+- **Checked on a real Windows PC by the owner:** the in-app update works; CPU and GPU show real data with temperatures and usage; SSD/HDD temperatures, RAM and battery all work. Sensors the hardware does not expose show as unavailable (not invented). One machine only: Intel i7-12700H with Intel Iris Xe.
+- **Later the same day, also reported working on the real Windows PC:** the UAC prompt, the three startup/background options (tray, hide-on-close, start at sign-in), the installer first-run page, uninstall/reinstall including a stale backend after a crash, startup, and memory. No startup timings or memory figures were recorded, so there is still no measured Windows number to compare with the Linux ones.
+- **Also reported working:** Linux, and an NVIDIA GPU showing on the GPU page. Dual-GPU attribution was mentioned but not confirmed in detail, so it stays open.
+- **Still not checked:** an AMD machine, dual-GPU engine-to-adapter attribution (confirm which machine and OS), and a recorded Windows memory figure (private working set).
+- **2.7.4 (memory):** the Analytics endpoints (trend, bottlenecks, stats) each used to load the whole window as one object per second, and the page asks for all three at once. A 7-day window peaked at 627 MB on Linux. History now loads once into compact arrays and the three requests share that load for 3 s; output is byte-identical on 604,800 samples, peak 193 MB, about 1.3 s instead of 5 s. Also: slim web host, compile-time endpoint handlers, OpenAPI registered only in Development, `DOTNET_LTTng=0` for the backend on Linux. Linux idle RSS 76 to 72 MB; idle CPU unchanged at 0.57% of a core.
+- **Verified here (Linux sandbox):** backend test suite 1,421 checks with the native library (394 without), including a new test that the shared load returns identical results; static files, SPA fallback, API and CORS on the slim host.
+- **NOT verified:** any recorded Windows memory figure (the owner reports it working, but no numbers were taken), the full self-contained ReadyToRun build, the Rust change (one environment variable, not compiled here). A likely further Windows cost is the three separate LibreHardwareMonitor instances; not measured or changed.
