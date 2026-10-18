@@ -80,14 +80,25 @@ public sealed class AnalyticsService
 {
     private readonly ISnapshotStore _store;
     private readonly Func<DateTime> _utcNow;
+    private readonly TimeSpan _shareFor;
+    private readonly object _shareGate = new();
+    private readonly Dictionary<double, Task<SampleSet>> _shared = new();
 
     public AnalyticsService(ISnapshotStore store) : this(store, () => DateTime.UtcNow) { }
 
     // Clock is injectable so tests are deterministic.
-    public AnalyticsService(ISnapshotStore store, Func<DateTime> utcNow)
+    public AnalyticsService(ISnapshotStore store, Func<DateTime> utcNow) : this(store, utcNow, TimeSpan.Zero) { }
+
+    /// <param name="shareFor">
+    /// How long a loaded window is handed to further requests for the same window instead of being read and parsed again.
+    /// The Analytics page asks for trend, bottlenecks and stats at the same moment, and each used to load the whole window itself
+    /// (hundreds of thousands of samples for a week). Zero (the default, used by tests) loads every time.
+    /// </param>
+    public AnalyticsService(ISnapshotStore store, Func<DateTime> utcNow, TimeSpan shareFor)
     {
         _store = store;
         _utcNow = utcNow;
+        _shareFor = shareFor;
     }
 
     // ---- one parsed sample: only the fields the maths needs ----
@@ -103,21 +114,19 @@ public sealed class AnalyticsService
         var samples = await LoadAsync(minutes, ct);
         if (samples.Count == 0) return new StatsResult(0, null, null, EmptyMessage, null, null);
 
-        var cpu = samples.Where(s => s.Cpu.HasValue).Select(s => s.Cpu!.Value);
-        var rx = new Dictionary<string, List<double?>>();
-        var tx = new Dictionary<string, List<double?>>();
-        foreach (var s in samples)
-            foreach (var (iface, r, t) in s.Net)
-            {
-                if (!rx.TryGetValue(iface, out var rl)) { rx[iface] = rl = new(); tx[iface] = new(); }
-                rl.Add(r);
-                tx[iface].Add(t);
-            }
+        IEnumerable<double?> Cpu() { for (int i = 0; i < samples.Count; i++) if (!double.IsNaN(samples.Cpu[i])) yield return samples.Cpu[i]; }
+        IEnumerable<double?> Net(int iface, double[] column) { for (int k = 0; k < samples.EntryCount; k++) if (samples.NetIface[k] == iface) yield return double.IsNaN(column[k]) ? null : column[k]; }
+
+        // Interfaces in the order they first appear in the history.
+        var order = new List<int>();
+        var seen = new HashSet<int>();
+        for (int k = 0; k < samples.EntryCount; k++)
+            if (seen.Add(samples.NetIface[k])) order.Add(samples.NetIface[k]);
 
         return new StatsResult(
-            samples.Count, Iso(samples[0].Ts), Iso(samples[^1].Ts), null,
-            Summarize(cpu.Select(v => (double?)v)),
-            rx.ToDictionary(kv => kv.Key, kv => new NetworkStat(Summarize(kv.Value), Summarize(tx[kv.Key]))));
+            samples.Count, Iso(samples.Ts(0)), Iso(samples.Ts(samples.Count - 1)), null,
+            Summarize(Cpu()),
+            order.ToDictionary(i => samples.Names[i], i => new NetworkStat(Summarize(Net(i, samples.Rx)), Summarize(Net(i, samples.Tx)))));
     }
 
     public async Task<TrendResult> GetTrendAsync(double? minutes, int window = 20, CancellationToken ct = default)
@@ -128,13 +137,25 @@ public sealed class AnalyticsService
         var samples = await LoadAsync(minutes, ct);
         if (samples.Count == 0) return new TrendResult(0, null, null, EmptyMessage, null, null);
 
-        var ts = samples.Select(s => s.Ts).ToList();
-        var cpuTrend = Describe(LinearSlopePerSecond(ts, samples.Select(s => s.Cpu).ToList()));
+        var ts = new DateTime[samples.Count];
+        var cpuSeries = new double?[samples.Count];
+        for (int i = 0; i < ts.Length; i++)
+        {
+            ts[i] = samples.Ts(i);
+            cpuSeries[i] = double.IsNaN(samples.Cpu[i]) ? null : samples.Cpu[i];
+        }
+        var cpuTrend = Describe(LinearSlopePerSecond(ts, cpuSeries));
 
         var network = new SortedDictionary<string, DirectionalTrend>(StringComparer.Ordinal);
-        foreach (var iface in samples.SelectMany(s => s.Net.Select(n => n.Iface)).Distinct().OrderBy(i => i, StringComparer.Ordinal))
+        var present = new HashSet<int>();
+        for (int k = 0; k < samples.EntryCount; k++) present.Add(samples.NetIface[k]);
+        foreach (var iface in present.Select(i => samples.Names[i]).Distinct().OrderBy(n => n, StringComparer.Ordinal))
         {
-            var rx = samples.Select(s => { foreach (var n in s.Net) if (n.Iface == iface) return n.Rx; return (double?)null; }).ToList();
+            // The first reading of this interface in each sample, as before.
+            var rx = new double?[samples.Count];
+            for (int r = 0; r < rx.Length; r++)
+                for (int k = samples.NetStart[r]; k < samples.NetStart[r + 1]; k++)
+                    if (samples.Names[samples.NetIface[k]] == iface) { rx[r] = double.IsNaN(samples.Rx[k]) ? null : samples.Rx[k]; break; }
             network[iface] = Describe(LinearSlopePerSecond(ts, rx));
         }
 
@@ -148,16 +169,20 @@ public sealed class AnalyticsService
         if (all.Count <= o.SkipFirst)
             return new BottlenecksResult(all.Count, null, null, $"not enough data after skipping first {o.SkipFirst} samples", null, null, null, null);
 
-        var samples = all.Skip(o.SkipFirst).ToList();
-        var ts = samples.Select(s => s.Ts).ToList();
+        var skip = o.SkipFirst;
+        var count = all.Count - skip;
+        var ts = new DateTime[count];
         // One dense array per series (NaN = no reading), so run and spike detection can scan them with the native engine.
-        var cpu = new double[samples.Count];
-        var net = new double[samples.Count];
-        for (int i = 0; i < samples.Count; i++)
+        var cpu = new double[count];
+        var net = new double[count];
+        for (int i = 0; i < count; i++)
         {
-            cpu[i] = samples[i].Cpu ?? double.NaN;
+            var r = skip + i;
+            ts[i] = all.Ts(r);
+            cpu[i] = all.Cpu[r];
             var total = 0.0;
-            foreach (var n in samples[i].Net) total += (n.Rx ?? 0) + (n.Tx ?? 0);
+            for (int k = all.NetStart[r]; k < all.NetStart[r + 1]; k++)
+                total += (double.IsNaN(all.Rx[k]) ? 0 : all.Rx[k]) + (double.IsNaN(all.Tx[k]) ? 0 : all.Tx[k]);
             net[i] = total;
         }
 
@@ -182,7 +207,7 @@ public sealed class AnalyticsService
             spikes.Add(new Spike(Iso(ts[i]), Math.Round(cpu[i], 1)));
 
         return new BottlenecksResult(
-            samples.Count, Iso(ts[0]), Iso(ts[^1]), null,
+            count, Iso(ts[0]), Iso(ts[^1]), null,
             cpuEpisodes, netEpisodes, spikes,
             new BottleneckSummary(cpuEpisodes.Count, netEpisodes.Count, spikes.Count));
     }
@@ -322,7 +347,36 @@ public sealed class AnalyticsService
     // Loading
     // ------------------------------------------------------------------
 
-    private async Task<List<Sample>> LoadAsync(double? minutes, CancellationToken ct)
+    // Callers of the same window within the share period await one load. The load itself is not tied to any one caller's
+    // cancellation (another may still need it); each caller just stops waiting when its own token is cancelled. The samples are
+    // only read by the maths below, never changed. At most one window is kept per distinct `minutes`, and it is dropped when
+    // the share period ends, so nothing is held after the page stops asking.
+    private Task<SampleSet> LoadAsync(double? minutes, CancellationToken ct)
+    {
+        if (_shareFor <= TimeSpan.Zero) return LoadUncachedAsync(minutes, ct);
+
+        var key = minutes ?? -1;
+        Task<SampleSet> load;
+        lock (_shareGate)
+        {
+            if (_shared.TryGetValue(key, out var existing) && !(existing.IsCompleted && (existing.IsFaulted || existing.IsCanceled)))
+                load = existing;
+            else
+            {
+                _shared[key] = load = LoadUncachedAsync(minutes, CancellationToken.None);
+                var started = load;
+                // Drop it when the share period ends, so the history is not kept alive after the page stops asking.
+                _ = Task.Delay(_shareFor).ContinueWith(_ =>
+                {
+                    lock (_shareGate)
+                        if (_shared.TryGetValue(key, out var e) && ReferenceEquals(e, started)) _shared.Remove(key);
+                }, TaskScheduler.Default);
+            }
+        }
+        return load.WaitAsync(ct);
+    }
+
+    private async Task<SampleSet> LoadUncachedAsync(double? minutes, CancellationToken ct)
     {
         var now = _utcNow();
         DateTime? since = minutes is > 0 ? now.AddMinutes(-minutes.Value) : null;
@@ -350,21 +404,33 @@ public sealed class AnalyticsService
                 if (sample is not null) list.Add(sample);
             }
             list.Sort((a, b) => a.Ts.CompareTo(b.Ts));
-            return list;
+            var builder = new SampleSetBuilder();
+            foreach (var sample in list) builder.Add(sample);
+            return builder.Build();
         }, ct);
     }
 
     /// <summary>The parsed history as plain tuples, for tests that compare the native and managed readers.</summary>
     internal async Task<List<(DateTime Ts, double? Cpu, List<(string Iface, double? Rx, double? Tx)> Net)>> LoadForTestAsync(double? minutes, CancellationToken ct = default)
-        => (await LoadAsync(minutes, ct)).Select(s => (s.Ts, s.Cpu, s.Net)).ToList();
+    {
+        var set = await LoadAsync(minutes, ct);
+        var result = new List<(DateTime Ts, double? Cpu, List<(string Iface, double? Rx, double? Tx)> Net)>(set.Count);
+        for (int r = 0; r < set.Count; r++)
+        {
+            var net = new List<(string Iface, double? Rx, double? Tx)>();
+            for (int k = set.NetStart[r]; k < set.NetStart[r + 1]; k++)
+                net.Add((set.Names[set.NetIface[k]], double.IsNaN(set.Rx[k]) ? null : set.Rx[k], double.IsNaN(set.Tx[k]) ? null : set.Tx[k]));
+            result.Add((set.Ts(r), double.IsNaN(set.Cpu[r]) ? null : set.Cpu[r], net));
+        }
+        return result;
+    }
 
     // The whole history range through the native reader. Returns null (use the managed reader) when the engine declines any
     // file, or when the timestamps are not strictly increasing: the managed path sorts with its own rules, so only an
     // already ordered history, which is what the recorder writes, is taken here.
-    private static List<Sample>? TryLoadNative(IRawSnapshotFiles raw, DateTime from, DateTime to, CancellationToken ct)
+    private static SampleSet? TryLoadNative(IRawSnapshotFiles raw, DateTime from, DateTime to, CancellationToken ct)
     {
-        var list = new List<Sample>();
-        var shared = new Dictionary<string, string>(StringComparer.Ordinal);
+        var builder = new SampleSetBuilder();
         long malformed = 0, previous = long.MinValue;
 
         foreach (var file in raw.ReadFilesInRange(from, to, ct))
@@ -373,24 +439,99 @@ public sealed class AnalyticsService
             if (!SeriesEngine.TryParseSnapshots(file, from.Ticks, to.Ticks, out var p)) return null;
             malformed += p.Malformed;
 
-            var names = new string[p.Names.Length];
-            for (int i = 0; i < names.Length; i++)
-                names[i] = shared.TryGetValue(p.Names[i], out var s) ? s : shared[p.Names[i]] = p.Names[i];
+            var map = new int[p.Names.Length];
+            for (int i = 0; i < map.Length; i++) map[i] = builder.NameIndex(p.Names[i]);
 
             for (int r = 0; r < p.Rows; r++)
             {
                 if (p.Ticks[r] <= previous) return null;
                 previous = p.Ticks[r];
-                var sample = new Sample { Ts = new DateTime(p.Ticks[r], DateTimeKind.Utc), Cpu = double.IsNaN(p.Cpu[r]) ? null : p.Cpu[r] };
+                builder.BeginRow(p.Ticks[r], p.Cpu[r]);
                 for (int k = p.NetStart[r]; k < p.NetStart[r + 1]; k++)
-                    sample.Net.Add((names[p.NetIface[k]], double.IsNaN(p.Rx[k]) ? null : p.Rx[k], double.IsNaN(p.Tx[k]) ? null : p.Tx[k]));
-                list.Add(sample);
+                    builder.AddEntry(map[p.NetIface[k]], p.Rx[k], p.Tx[k]);
             }
         }
 
         if (malformed > 0)
             Console.Error.WriteLine($"[LocalJsonSnapshotStore] skipped {malformed} malformed line(s) while reading the history");
-        return list;
+        return builder.Build();
+    }
+
+    // The loaded history as parallel arrays instead of one object per second: about 60 bytes a sample rather than several hundred,
+    // which matters for a week of per-second history. NaN marks a missing reading. Row r owns network entries
+    // [NetStart[r], NetStart[r + 1]); NetIface indexes Names.
+    private sealed class SampleSet
+    {
+        public long[] Ticks = [];
+        public double[] Cpu = [];
+        public int[] NetStart = [0];
+        public int[] NetIface = [];
+        public double[] Rx = [];
+        public double[] Tx = [];
+        public string[] Names = [];
+        public int Count => Ticks.Length;
+        public int EntryCount => NetIface.Length;
+        public DateTime Ts(int row) => new(Ticks[row], DateTimeKind.Utc);
+    }
+
+    private sealed class SampleSetBuilder
+    {
+        private long[] _ticks = new long[1024];
+        private double[] _cpu = new double[1024];
+        private int[] _netStart = new int[1025];
+        private int[] _iface = new int[3072];
+        private double[] _rx = new double[3072], _tx = new double[3072];
+        private int _rows, _entries;
+        private readonly List<string> _names = new();
+        private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
+
+        public int NameIndex(string name)
+        {
+            if (_index.TryGetValue(name, out var i)) return i;
+            _index[name] = _names.Count;
+            _names.Add(name);
+            return _names.Count - 1;
+        }
+
+        public void BeginRow(long ticks, double cpu)
+        {
+            if (_rows == _ticks.Length)
+            {
+                var n = _rows * 2;
+                Array.Resize(ref _ticks, n); Array.Resize(ref _cpu, n); Array.Resize(ref _netStart, n + 1);
+            }
+            _ticks[_rows] = ticks; _cpu[_rows] = cpu; _netStart[_rows] = _entries;
+            _rows++;
+        }
+
+        public void AddEntry(int iface, double rx, double tx)
+        {
+            if (_entries == _iface.Length)
+            {
+                var n = _entries * 2;
+                Array.Resize(ref _iface, n); Array.Resize(ref _rx, n); Array.Resize(ref _tx, n);
+            }
+            _iface[_entries] = iface; _rx[_entries] = rx; _tx[_entries] = tx;
+            _entries++;
+        }
+
+        public void Add(Sample s)
+        {
+            BeginRow(s.Ts.Ticks, s.Cpu ?? double.NaN);
+            foreach (var (iface, rx, tx) in s.Net) AddEntry(NameIndex(iface), rx ?? double.NaN, tx ?? double.NaN);
+        }
+
+        public SampleSet Build()
+        {
+            _netStart[_rows] = _entries;
+            // Exact-size arrays, so nothing is held beyond what the history needs.
+            return new SampleSet
+            {
+                Ticks = _ticks.AsSpan(0, _rows).ToArray(), Cpu = _cpu.AsSpan(0, _rows).ToArray(), NetStart = _netStart.AsSpan(0, _rows + 1).ToArray(),
+                NetIface = _iface.AsSpan(0, _entries).ToArray(), Rx = _rx.AsSpan(0, _entries).ToArray(), Tx = _tx.AsSpan(0, _entries).ToArray(),
+                Names = _names.ToArray(),
+            };
+        }
     }
 
     // Interface names repeat in every row; one string per distinct name is shared instead of one per row.

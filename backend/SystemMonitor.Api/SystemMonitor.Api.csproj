@@ -23,6 +23,8 @@
 <ServerGarbageCollector>false</ServerGarbageCollector>
 <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
 <UseSystemResourceKeys>true</UseSystemResourceKeys>
+<!-- Endpoint handlers are compiled at build time instead of being built from expression trees at first use (less start-up work and memory). -->
+<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
 </PropertyGroup>
 
 <ItemGroup>

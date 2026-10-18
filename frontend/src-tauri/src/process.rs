@@ -176,6 +176,8 @@ fn backend_command(app: &AppHandle, log_dir: &Path) -> io::Result<Command> {
         // Loopback desktop app: workstation non-concurrent GC keeps memory and
         // startup cost low; there is no server-GC workload here.
         .env("DOTNET_gcServer", "0")
+        // Skips loading the LTTng tracing provider on Linux (about 1.5 MB and two threads); no effect on Windows.
+        .env("DOTNET_LTTng", "0")
         .env("SYSTEM_INFO_DATA_DIR", &data_dir)
         .stdin(Stdio::null())
         .stdout(log_file(log_dir, "backend.log")?)

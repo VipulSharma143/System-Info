@@ -5,6 +5,17 @@ All notable changes to SystemInfo are documented here.
 ## [Unreleased]
 
 
+## [2.7.4] - 2026-10-18
+
+### Improved
+
+- **Much lower memory use on the Analytics page.** Viewing a long time range (for example a week) used to load the whole history into memory several times over and could push System Info to hundreds of megabytes. It now loads the history once, in a far more compact form, so the peak is several times lower and the page answers faster. The results shown are unchanged.
+- **Lower memory use at rest.** System Info now starts fewer background components it never used, so it takes a little less memory while running quietly in the background.
+
+### Notes
+
+- This is a normal update: install it over your current version and your saved data is kept.
+
 ## [2.7.3] - 2026-10-17
 
 ### Added

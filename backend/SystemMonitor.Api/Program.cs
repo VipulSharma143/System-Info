@@ -2,7 +2,9 @@ using SystemMonitor.Api.Interface;
 using SystemMonitor.Api.Services;
 using SystemMonitor.Api.Endpoints;
 
-var builder = WebApplication.CreateBuilder(args);
+// The slim builder: the same Kestrel, configuration (appsettings + environment) and console logging, without the IIS, HostFiltering,
+// Windows Event Log, QUIC and file-watching pieces a loopback desktop backend never uses.
+var builder = WebApplication.CreateSlimBuilder(args);
 
 var dataDir = AppDataPath.ResolveAndEnsureCreated();
 Console.WriteLine($"[Startup] Local data directory: {dataDir}");
@@ -69,9 +71,9 @@ else
         sp.GetRequiredService<INvmlSource>(), sp.GetRequiredService<PciIds>()));
 }
 builder.Services.AddSingleton<GpuService>();
-builder.Services.AddSingleton<AnalyticsService>();
+builder.Services.AddSingleton(sp => new AnalyticsService(sp.GetRequiredService<ISnapshotStore>(), () => DateTime.UtcNow, TimeSpan.FromSeconds(3)));
 
-builder.Services.AddOpenApi();
+if (builder.Environment.IsDevelopment()) builder.Services.AddOpenApi();   // only /openapi in Development maps it
 
 builder.Services.AddCors(options =>
 {

@@ -57,6 +57,17 @@ try
         var line = $"{{\"timestamp\":\"{At(i):yyyy-MM-ddTHH:mm:ss.fffffff}Z\",\"cpuUsedPercent\":{i},\"network\":[{{\"iface\":\"eth0\",\"rxKBps\":100,\"txKBps\":50}}{lo}]}}";
         await store.AppendAsync(new SystemSnapshot(At(i), line));
     }
+    // The page asks for trend, bottlenecks and stats at once; sharing one load between them must not change any answer.
+    {
+        var shared = new AnalyticsService(store, () => now, TimeSpan.FromSeconds(3));
+        var (t1, b1, s1) = (await svc.GetTrendAsync(null), await svc.GetBottlenecksAsync(null), await svc.GetStatsAsync(null));
+        var tt = shared.GetTrendAsync(null); var bt = shared.GetBottlenecksAsync(null); var st = shared.GetStatsAsync(null);   // concurrent, like the page
+        var (t2, bs, ss) = (await tt, await bt, await st);
+        Check(JsonSerializer.Serialize(t1) == JsonSerializer.Serialize(t2), "shared load: same trend");
+        Check(JsonSerializer.Serialize(b1) == JsonSerializer.Serialize(bs), "shared load: same bottlenecks");
+        Check(JsonSerializer.Serialize(s1) == JsonSerializer.Serialize(ss), "shared load: same stats");
+    }
+
     // a torn line from a hard kill, plus a record with no timestamp: both must be skipped, not fatal
     var file = Path.Combine(dir, "snapshots", "2026", "09", "14.jsonl");
     File.AppendAllText(file, "{\"timestamp\":\"2026-09-14T10:00:5" + Environment.NewLine + "{\"cpuUsedPercent\":5}" + Environment.NewLine);
