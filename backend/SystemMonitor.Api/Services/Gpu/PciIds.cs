@@ -1,4 +1,3 @@
-using System.Globalization;
 
 namespace SystemMonitor.Api.Services;
 
@@ -53,13 +52,4 @@ public sealed class PciIds
 
     private static string Strip(string id) =>
         id.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? id[2..].PadLeft(4, '0') : id;
-
-    public static bool TryParseHex(string? text, out int value)
-    {
-        value = 0;
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        var t = text.Trim();
-        return int.TryParse(t.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? t[2..] : t,
-            NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
-    }
 }

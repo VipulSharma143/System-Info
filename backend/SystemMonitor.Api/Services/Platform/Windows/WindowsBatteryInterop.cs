@@ -49,7 +49,6 @@ public static class WindowsBatteryInterop
     private const uint BATTERY_POWER_ON_LINE = 0x00000001;
     private const uint BATTERY_DISCHARGING = 0x00000002;
     private const uint BATTERY_CHARGING = 0x00000004;
-    private const uint BATTERY_CRITICAL = 0x00000008;
 
     // BATTERY_INFORMATION_LEVEL.BatteryInformation = 0
     private const int BatteryInformationLevel = 0;
@@ -320,5 +319,4 @@ public static class WindowsBatteryInterop
     public static bool IsCharging(uint powerState) => (powerState & BATTERY_CHARGING) != 0;
     public static bool IsDischarging(uint powerState) => (powerState & BATTERY_DISCHARGING) != 0;
     public static bool IsPluggedIn(uint powerState) => (powerState & BATTERY_POWER_ON_LINE) != 0;
-    public static bool IsCritical(uint powerState) => (powerState & BATTERY_CRITICAL) != 0;
 }

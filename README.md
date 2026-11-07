@@ -105,7 +105,7 @@ System Info/
 │   │   │   │   │                   # RamView, GpuView, OverlayView, StorageView, NetworkView, BatteryView, SystemView, UpdatesView
 │   │   │   │   └── <view>/         # Each page's sections: overview/, analytics/, ram/, gpu/, overlay/, storage/,
 │   │   │   │                       # network/, battery/, system/, updates/
-│   │   │   ├── common/             # Design-system primitives: Panel, MetricCard, Sparkline, UsageBar,
+│   │   │   ├── common/             # Design-system primitives: Panel, Sparkline, UsageBar,
 │   │   │   │                       # UsageRing, States, Table, Segmented, Button, Primitives, ...
 │   │   │   ├── layout/             # AppShell, Sidebar, TopBar, StartupScreen, ServiceControls, UpdateBanner
 │   │   │   └── *.tsx               # SpeedTestCard (used by NetworkView) and older copies of the

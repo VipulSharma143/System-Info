@@ -51,6 +51,44 @@ static class HostSnapshotTests
         var mapped = HostSnapshot.FromNative(raw);
         Check(mapped.HasMemory && !mapped.HasCpuTicks && !mapped.HasSwap && mapped.HasCpuTemperature && mapped.CpuTemperatureC == 61.5 && mapped.SampledUnixMs == 123, "validity bits map to Has* flags");
 
+        // The RAM figures the dashboard shows (both platforms) come from one mapping.
+        var ramFromSnap = HostSnapshotService.ToRamInfo(Sample(1));
+        Check(ramFromSnap is { TotalMB: 7812, AvailableMB: 4882, UsedMB: 2929 } && ramFromSnap.UsedPercent == 37.5, "a memory reading maps to MB figures and a one-decimal percentage");
+        Check(HostSnapshotService.ToRamInfo(null) is null, "no reading means no RAM figures");
+        Check(HostSnapshotService.ToRamInfo(Sample(1) with { HasMemory = false }) is null, "a reading without memory means no RAM figures");
+        Check(HostSnapshotService.ToRamInfo(Sample(1) with { MemTotalKb = 0 }) is null, "a zero total is not a RAM reading");
+        Check(HostSnapshotService.ToRamInfo(Sample(1) with { MemAvailableKb = 9_000_000 }) is { UsedMB: 0, UsedPercent: 0 }, "available above total is clamped, never negative used memory");
+        var ramClock = 0L;
+        var ramCalls = 0;
+        var ramService = new HostSnapshotService(() => { ramCalls++; return Sample(ramCalls); }, () => ramClock);
+        ramService.ReadRam(TimeSpan.FromMilliseconds(400));
+        ramService.ReadRam(TimeSpan.FromMilliseconds(400));
+        Check(ramCalls == 1, "ReadRam shares the cached native reading like Read does");
+
+        // CPU load from two tick readings: busy share of the elapsed ticks, no sleeping after the first call, null without ticks.
+        long cpuNow = 0;
+        ulong busy = 100, total = 1_000;
+        var cpuReads = 0;
+        var cpuHost = new HostSnapshotService(() => { cpuReads++; return Sample(cpuReads, busy, total); }, () => cpuNow);
+        var sampler = new CpuTickSampler(cpuHost, TimeSpan.Zero, () => cpuNow);
+        Check(sampler.ReadPercentAsync().GetAwaiter().GetResult() == 0, "the first call takes its own baseline and measures against it (nothing elapsed yet)");
+        busy += 250; total += 1_000;
+        var firstPercent = sampler.ReadPercentAsync().GetAwaiter().GetResult();
+        Check(firstPercent is { } f && Math.Abs(f - 25.0) < 1e-9, "25% busy when a quarter of the elapsed ticks were busy");
+        busy += 900; total += 1_000;
+        var secondPercent = sampler.ReadPercentAsync().GetAwaiter().GetResult();
+        Check(secondPercent is { } s2 && Math.Abs(s2 - 90.0) < 1e-9, "each call measures against the previous reading, not the first");
+        var sameTicks = sampler.ReadPercentAsync().GetAwaiter().GetResult();
+        Check(sameTicks == 0, "no elapsed ticks is 0 %, never a division by zero");
+        busy = 0; total = 0;
+        Check(sampler.ReadPercentAsync().GetAwaiter().GetResult() == 0, "ticks that went backwards (counter reset) read as 0 %, never negative");
+        busy = 5_000; total = 5_000;
+        Check(sampler.ReadPercentAsync().GetAwaiter().GetResult() == 100, "a fully busy interval is capped at 100 %");
+        var noTicks = new CpuTickSampler(new HostSnapshotService(() => Sample(1) with { HasCpuTicks = false }, () => 0), TimeSpan.Zero);
+        Check(noTicks.ReadPercentAsync().GetAwaiter().GetResult() is null, "without native CPU ticks the sampler reports null so the caller can fall back");
+        var gone = new CpuTickSampler(new HostSnapshotService(() => null, () => 0), TimeSpan.Zero);
+        Check(gone.ReadPercentAsync().GetAwaiter().GetResult() is null, "a failed native read is null, not 0 %");
+
         // Native sanity: only properties that hold on every healthy system.
         if (NativeTests.LoadedLibrary is null)
         {

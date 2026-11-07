@@ -20,6 +20,7 @@
     <Compile Include="../SystemMonitor.Api/Native/NativeInterop.cs" Link="linked/NativeInterop.cs" />
     <Compile Include="../SystemMonitor.Api/Native/HostSnapshot.cs" Link="linked/HostSnapshot.cs" />
     <Compile Include="../SystemMonitor.Api/Services/Sampling/HostSnapshotService.cs" Link="linked/HostSnapshotService.cs" />
+    <Compile Include="../SystemMonitor.Api/Services/Sampling/CpuTickSampler.cs" Link="linked/CpuTickSampler.cs" />
     <Compile Include="../SystemMonitor.Api/Native/NativeKernels.cs" Link="linked/NativeKernels.cs" />
     <Compile Include="../SystemMonitor.Api/Native/SeriesEngine.cs" Link="linked/SeriesEngine.cs" />
     <Compile Include="../SystemMonitor.Api/Contracts/ISystemInfoProvider.cs" Link="linked/ISystemInfoProvider.cs" />
@@ -48,7 +49,6 @@
     <Compile Include="../SystemMonitor.Api/Services/Sampling/SystemMonitorBackgroundService.cs" Link="linked/SystemMonitorBackgroundService.cs" />
     <Compile Include="../SystemMonitor.Api/Services/Battery/BatteryHistoryService.cs" Link="linked/BatteryHistoryService.cs" />
     <Compile Include="../SystemMonitor.Api/Services/DataLifecycle/DataResetService.cs" Link="linked/DataResetService.cs" />
-    <Compile Include="../SystemMonitor.Api/Services/DataLifecycle/DataRetention.cs" Link="linked/DataRetention.cs" />
     <Compile Include="../SystemMonitor.Api/Services/DataLifecycle/DataUsageService.cs" Link="linked/DataUsageService.cs" />
     <Compile Include="../SystemMonitor.Api/Services/Cpu/CpuDetailModels.cs" Link="linked/CpuDetailModels.cs" />
     <Compile Include="../SystemMonitor.Api/Services/Cpu/CpuDetailService.cs" Link="linked/CpuDetailService.cs" />

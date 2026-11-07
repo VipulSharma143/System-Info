@@ -16,13 +16,7 @@ public class LinuxSystemInfoProvider : ISystemInfoProvider
 
     public Task<RamInfo> GetRamAsync()
     {
-        if (_host.Read(RamMaxAge) is { HasMemory: true, MemTotalKb: > 0 } snap)
-        {
-            var total = (long)snap.MemTotalKb;
-            var available = (long)Math.Min(snap.MemAvailableKb, snap.MemTotalKb);
-            var used = total - available;
-            return Task.FromResult(new RamInfo(total / 1024, used / 1024, available / 1024, Math.Round((double)used / total * 100, 1)));
-        }
+        if (_host.ReadRam(RamMaxAge) is { } ram) return Task.FromResult(ram);
 
         // Managed fallback: the native library is missing or could not read /proc/meminfo.
         var lines = File.ReadAllLines("/proc/meminfo");

@@ -13,9 +13,22 @@ namespace SystemMonitor.Api.Services;
 [SupportedOSPlatform("windows")]
 public partial class WindowsSystemInfoProvider : ISystemInfoProvider
 {
-    // PerformanceCounter is a built-in .NET/Windows API for reading live system
-    // metrics — the same underlying data Task Manager itself uses.
-    private readonly PerformanceCounter _cpuCounter = CreatePrimedCpuCounter();
+    // RAM tolerates a reading this old, so the dashboard poll and the sampler share one native read.
+    private static readonly TimeSpan RamMaxAge = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan MinCpuWindow = TimeSpan.FromMilliseconds(200);
+
+    private readonly HostSnapshotService _host;
+    private readonly CpuTickSampler _cpuTicks;
+
+    // Only the fallback for a native library without CPU ticks, so it is created on first use: a machine with broken
+    // performance-counter data can no longer stop the whole provider from being constructed.
+    private readonly Lazy<PerformanceCounter> _cpuCounter = new(CreatePrimedCpuCounter);
+
+    public WindowsSystemInfoProvider(HostSnapshotService host)
+    {
+        _host = host;
+        _cpuTicks = new CpuTickSampler(host, MinCpuWindow);
+    }
 
     private static PerformanceCounter CreatePrimedCpuCounter()
     {
@@ -26,6 +39,11 @@ public partial class WindowsSystemInfoProvider : ISystemInfoProvider
 
  public Task<RamInfo> GetRamAsync()
 {
+    // The native engine's GlobalMemoryStatusEx reading (shared with the sampler for 400 ms) is the normal path and
+    // costs microseconds. The WMI query below is a round trip to the WMI provider host, so it is kept only as the
+    // fallback for a native library that is missing or cannot answer.
+    if (_host.ReadRam(RamMaxAge) is { } native) return Task.FromResult(native);
+
     // WMI (Windows Management Instrumentation) is the standard way to query
     // system hardware info from Windows — same underlying data source Task
     // Manager and PowerShell's Get-CimInstance both use.
@@ -59,18 +77,17 @@ public partial class WindowsSystemInfoProvider : ISystemInfoProvider
             return MemoryMapping.FromBasic(ram.TotalMB * 1024 * 1024, ram.AvailableMB * 1024 * 1024);
         });
 
-    // PerformanceCounter reports the average since its previous NextValue(), and its first
-    // read is always 0. The counter is primed here, so every later call returns the load
-    // since the last call without sleeping; only a call made right after construction waits
-    // out the short window a meaningful first reading needs.
-    private long _cpuPrimedAt = Environment.TickCount64;
-
+    // CPU load is the busy share between two native GetSystemTimes readings, the same arithmetic the Linux provider uses.
+    // PerformanceCounter reports the average since its previous NextValue() and its first read is always 0, so the
+    // fallback primes the counter when it is first needed and waits out the short window a meaningful reading needs.
     public async Task<CpuInfo> GetCpuAsync()
     {
-        var wait = 200 - (Environment.TickCount64 - _cpuPrimedAt);
-        if (wait > 0) await Task.Delay((int)wait);
-        _cpuPrimedAt = 0;
-        return new CpuInfo(Math.Round(_cpuCounter.NextValue(), 1));
+        if (await _cpuTicks.ReadPercentAsync() is { } percent) return new CpuInfo(percent);
+
+        var firstUse = !_cpuCounter.IsValueCreated;
+        var counter = _cpuCounter.Value;
+        if (firstUse) await Task.Delay(MinCpuWindow);
+        return new CpuInfo(Math.Round(counter.NextValue(), 1));
     }
 
     public Task<List<ProcessInfo>> GetProcessesAsync()

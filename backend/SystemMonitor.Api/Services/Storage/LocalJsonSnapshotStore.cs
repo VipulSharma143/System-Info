@@ -101,54 +101,6 @@ public class LocalJsonSnapshotStore : ISnapshotStore, IRawSnapshotFiles
         }
     }
 
-    public int Prune(DateTime utcNow)
-    {
-        lock (_lock)
-        {
-            Flush();
-
-            var cutoff = DataRetention.FirstKeptDay(utcNow);
-
-            var removed = 0;
-
-            if (!Directory.Exists(_rootDir))
-                return 0;
-
-            foreach (var file in Directory
-                .EnumerateFiles(_rootDir, "*.jsonl", SearchOption.AllDirectories)
-                .ToList())
-            {
-                if (DataRetention.DayOf(file) is not { } fileDate ||
-                    fileDate >= cutoff)
-                    continue;
-
-                if (_pending.TryGetValue(file, out var buffer) &&
-                    buffer.Length > 0)
-                {
-                    continue;
-                }
-
-                try
-                {
-                    File.Delete(file);
-                    _pending.Remove(file);
-                    removed++;
-                }
-                catch (Exception ex) when (
-                    ex is IOException or UnauthorizedAccessException)
-                {
-                    Console.Error.WriteLine(
-                        $"[LocalJsonSnapshotStore] prune of {file} failed: {ex.Message}");
-                }
-            }
-
-            RemoveEmptyFolders(_rootDir);
-            _knownDirs.Clear();
-
-            return removed;
-        }
-    }
-
     public int ResetData(IReadOnlySet<string> fields, bool all)
     {
         lock (_lock)

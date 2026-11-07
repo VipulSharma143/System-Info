@@ -295,25 +295,4 @@ public partial class WindowsSystemInfoProvider
             return null;
         }
     }
-
-    /// <summary>Per-adapter dedicated/shared memory in use, keyed by adapter LUID (see <see cref="GpuMath.TryParseLuid"/>).</summary>
-    internal static Dictionary<long, (long? Dedicated, long? Shared)> ReadGpuMemoryUsage()
-    {
-        var result = new Dictionary<long, (long? Dedicated, long? Shared)>();
-        if (!PerformanceCounterCategory.Exists("GPU Adapter Memory")) return result;
-
-        // One read of the category covers every adapter and both gauges.
-        var data = new PerformanceCounterCategory("GPU Adapter Memory").ReadCategory();
-        if (!data.Contains("Dedicated Usage")) return result;
-
-        foreach (InstanceData instance in data["Dedicated Usage"].Values)
-        {
-            if (!GpuMath.TryParseLuid(instance.InstanceName, out var luid)) continue;
-            long? shared = data.Contains("Shared Usage") && data["Shared Usage"].Contains(instance.InstanceName)
-                ? data["Shared Usage"][instance.InstanceName].RawValue
-                : null;
-            result[luid] = (instance.RawValue, shared);
-        }
-        return result;
-    }
 }

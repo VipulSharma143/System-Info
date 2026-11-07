@@ -68,7 +68,7 @@ frontend/src/          React app: components/{views,common,layout}, hooks/, lib/
                        components/ also holds SpeedTestCard plus four older analytics files (BottleneckTimeline, SpikeDetail,
                        StatsSummary, TrendSummary) that nothing imports — the live ones are in views/analytics/.
   views/                OverviewView, AnalyticsView, ProcessesView, CpuView, RamView, GpuView, OverlayView, StorageView, NetworkView, BatteryView, SystemView, UpdatesView
-  common/                Shared design-system primitives: Panel, MetricCard, Sparkline, UsageBar, States, Table, Segmented, StatusIndicator
+  common/                Shared design-system primitives: Panel, Sparkline, UsageBar, States, Table, Segmented, StatusIndicator
   hooks/                 useGpu (adapter list persisted, live polled only while the GPU tab is open), usePolling (the one fetch loop; optional `persist` cache), useSystemMetrics, useSystemInfo, useSystemGpu, useAnalytics, useSpeedTest, useServiceControl, useUpdater, useTheme
 frontend/src-tauri/     Rust shell: supervisor.rs (Tauri-free lifecycle core), process.rs (resource lookup + command building), commands.rs
                         (IPC commands: start_services/stop_services/get_service_status/exit_app, prepare_for_update/log_update_event/
@@ -118,8 +118,8 @@ History: background service appends every sample to `.jsonl` → frontend Analyt
 
 | Metric | Windows | Linux |
 |---|---|---|
-| CPU | `PerformanceCounter` + native read | `/proc/stat`, `/proc/cpuinfo` |
-| RAM (runtime) | Native `GlobalMemoryStatusEx` + `GetPerformanceInfo` (WMI fallback) | Native `/proc/meminfo` (managed `/proc/meminfo` fallback) |
+| CPU | Native `GetSystemTimes` tick deltas (`CpuTickSampler`); `PerformanceCounter` only as a lazily created fallback | `/proc/stat`, `/proc/cpuinfo` |
+| RAM (runtime) | Native `GlobalMemoryStatusEx` + `GetPerformanceInfo`; the dashboard figure goes through `HostSnapshotService.ReadRam` (WMI only as fallback) | Native `/proc/meminfo` (managed `/proc/meminfo` fallback) |
 | RAM (physical modules) | Raw SMBIOS Type 16/17 via `GetSystemFirmwareTable('RSMB')` (no admin; never wmic/PowerShell) — implemented, not run on real Windows | Raw SMBIOS Type 16/17 parsed natively from `/sys/firmware/dmi/tables/DMI` (root-only; never `dmidecode`) |
 | Memory health | None | EDAC counters under `/sys/devices/system/edac/mc*` |
 | Disk | `DriveInfo` (.NET, both platforms) — capacity/usage only, no SMART health (needs root, not implemented) |
