@@ -1,9 +1,10 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react';
-import { ListTree } from 'lucide-react';
+import { ListTree, PieChart } from 'lucide-react';
 import type { ProcessInfo } from '../../types/system';
 import { formatMB } from '../../lib/format';
 import Panel from '../common/Panel';
 import { Th } from '../common/Table';
+import Donut from '../charts/Donut';
 import { EmptyState } from '../common/States';
 import SearchControl from '../common/SearchControl';
 import Segmented from '../common/Segmented';
@@ -39,6 +40,15 @@ function ProcessesView({ processes }: { processes: ProcessInfo[] }) {
   const groups = useMemo(() => (mode === 'grouped' ? groupProcesses(visible, sortKey) : []), [mode, visible, sortKey]);
   const flat = useMemo(() => (mode === 'all' ? sortProcesses(visible, sortKey) : []), [mode, visible, sortKey]);
 
+  // The five largest same-named groups, everything else as one slice, so the donut always adds up to all process memory.
+  const memorySlices = useMemo(() => {
+    const palette = ['var(--accent)', 'var(--hue-ram)', 'var(--hue-gpu)', 'var(--hue-overlay)', 'var(--hue-updates)'];
+    const top = groupProcesses(processes, 'memory').slice(0, 5);
+    const topMB = top.reduce((sum, g) => sum + g.memoryMB, 0);
+    const slices = top.map((g, i) => ({ label: g.count > 1 ? `${g.name} (${g.count})` : g.name, value: g.memoryMB, color: palette[i] }));
+    return summary.memoryMB - topMB > 0.5 ? [...slices, { label: 'Everything else', value: summary.memoryMB - topMB, color: 'var(--surface-3)' }] : slices;
+  }, [processes, summary.memoryMB]);
+
   const peakMB = summary.heaviest?.memoryMB ?? 1;
   const groupedHeaviest = groups.reduce((m, g) => Math.max(m, g.memoryMB), 0) || 1;
   const barPeak = mode === 'grouped' ? groupedHeaviest : peakMB;
@@ -52,6 +62,23 @@ function ProcessesView({ processes }: { processes: ProcessInfo[] }) {
         <StatTile hue="cpu" label="Heaviest process" value={summary.heaviest ? summary.heaviest.name : '—'} detail={summary.heaviest ? `${formatMB(summary.heaviest.memoryMB)} · PID ${summary.heaviest.pid}` : undefined} />
         <StatTile hue="ram" label="Top five hold" value={summary.topFiveShare === null ? '—' : summary.topFiveShare.toFixed(0)} unit={summary.topFiveShare === null ? undefined : '%'} detail="of process memory" />
       </TileGrid>
+
+      {summary.memoryMB > 0 && (
+        <Panel title="Where process memory goes" icon={PieChart} hue="cpu" meta="largest groups, by name">
+          <div className="flex flex-wrap items-center gap-x-10 gap-y-5">
+            <Donut size={150} thickness={14} segments={memorySlices} center={<><span className="num text-[22px] font-semibold leading-none text-ink">{(summary.memoryMB / 1024).toFixed(1)}</span><span className="mt-1 text-[11px] text-faint">GB held</span></>} />
+            <ul className="min-w-[220px] flex-1 space-y-1.5">
+              {memorySlices.map((s) => (
+                <li key={s.label} className="flex items-center gap-2 text-[12px]">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} />
+                  <span className="truncate text-muted">{s.label}</span>
+                  <span className="num ml-auto text-ink">{formatMB(s.value)} <span className="text-faint">· {((s.value / summary.memoryMB) * 100).toFixed(0)}%</span></span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Panel>
+      )}
 
       <Panel
         title="Processes"

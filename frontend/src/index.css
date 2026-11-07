@@ -1,4 +1,4 @@
-@import '@fontsource-variable/bricolage-grotesque/wght.css';
+@import '@fontsource-variable/inter/wght.css';
 @import 'tailwindcss';
 @import './styles/tokens.css';
 @import './styles/base.css';

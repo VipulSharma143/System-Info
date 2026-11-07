@@ -18,7 +18,7 @@ export default function Segmented<T extends string | number>({
   ariaLabel,
 }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={ariaLabel} className="inline-flex items-center gap-0.5 rounded-full bg-surface-2 p-1">
+    <div role="group" aria-label={ariaLabel} className="inline-flex items-center gap-0.5 rounded-[var(--r-md)] border border-line bg-surface-2 p-0.5">
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -27,8 +27,8 @@ export default function Segmented<T extends string | number>({
             type="button"
             onClick={() => onChange(option.value)}
             aria-pressed={active}
-            className={`h-7 rounded-full px-3.5 text-[12px] font-medium transition-colors ${
-              active ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'text-muted hover:text-ink'
+            className={`h-7 rounded-[8px] px-3 text-[12px] font-medium transition-colors ${
+              active ? 'bg-surface-3 text-ink shadow-[inset_0_0_0_1px_var(--line-strong)]' : 'text-muted hover:text-ink'
             }`}
           >
             {option.label}

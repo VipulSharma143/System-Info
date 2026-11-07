@@ -14,7 +14,7 @@ function Card({ label, hue, badge, tone, children }: { label: string; hue: Hue; 
   return (
     <section className="panel flex min-w-0 flex-col gap-4 p-5" style={hueStyle(hue)}>
       <header className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-[13px] font-medium text-ink"><span className="h-2 w-2 rounded-full bg-[var(--h)]" />{label}</span>
+        <span className="eyebrow">{label}</span>
         <Badge tone={tone} dot={false}>{badge}</Badge>
       </header>
       {children}

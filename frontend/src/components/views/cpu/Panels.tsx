@@ -4,6 +4,8 @@ import { Activity as ActivityIcon, Gauge as GaugeIcon, Microchip, Thermometer } 
 import type { CpuDetail } from '../../../types/cpu';
 import { API_BASE } from '../../../lib/apiConfig';
 import Panel from '../../common/Panel';
+import Disclosure from '../../common/Disclosure';
+import Donut from '../../charts/Donut';
 import UsageBar from '../../common/UsageBar';
 import { Badge, InfoRow, Unavailable } from '../../common/Primitives';
 import { formatClock, formatTemp, num } from '../overlay/model';
@@ -61,7 +63,8 @@ export const TemperaturePanel = memo(function TemperaturePanel({ detail }: { det
       <Row label="Busiest core" value={busy ? `${busy.label} · ${Math.round(busy.usagePercent)}%${busy.mhz !== null ? ` · ${ClockText(busy.mhz)}` : ''}${busy.temperatureC !== null ? ` · ${formatTemp(busy.temperatureC)}` : ''}` : null}
         reason="No core has reported a load yet." />
       {sensors.length > 0 ? (
-        <ul className="mt-2 space-y-2.5">
+        <Disclosure title="All temperature sensors" summary={`${sensors.length}`}>
+        <ul className="space-y-2.5">
           {sensors.map((s, i) => {
             const limit = s.criticalC ?? s.highC;
             return (
@@ -78,6 +81,7 @@ export const TemperaturePanel = memo(function TemperaturePanel({ detail }: { det
             );
           })}
         </ul>
+        </Disclosure>
       ) : null}
       {detail.sensorsNote && <p className="mt-3 text-[12px] leading-relaxed text-muted">{detail.sensorsNote}</p>}
       {detail.platform === 'windows' && detail.sensors.length === 0 && detail.sensorsNote?.includes('PawnIO') && <InstallSensorDriver />}
@@ -104,6 +108,7 @@ export const FrequencyPanel = memo(function FrequencyPanel({ detail }: { detail:
       <Row label="Maximum boost" value={ClockText(f.maxMhz)} reason={missingFrequencyReason(detail, 'max')}
         hint={f.maxSource ? `from ${cpuSourceLabel(f.maxSource)}` : undefined} />
       <Row label="Minimum" value={ClockText(f.minMhz)} reason={missingFrequencyReason(detail, 'min')} />
+      <Disclosure title="Frequency policy and power limits">
       {detail.platform === 'linux' && (
         <>
           <Row label="Policy limit" value={ClockText(f.policyMaxMhz)} reason={missingFrequencyReason(detail, 'policy')} />
@@ -112,11 +117,12 @@ export const FrequencyPanel = memo(function FrequencyPanel({ detail }: { detail:
           <Row label="Boost" value={f.boost === null ? null : f.boost ? 'Allowed' : 'Disabled'} reason="The kernel does not say whether boost is enabled." />
         </>
       )}
-      <div className="mt-2 border-t border-line pt-1">
+      <div>
         <Row label="Package power" value={formatWatts(power.packageWatts)} reason={power.note ?? 'Not reported on this computer.'}
           hint={num(power.packageWatts) && power.source ? `from ${cpuSourceLabel(power.source)}` : undefined} />
         <Row label="Power limits" value={limits.length ? limits.join(' · ') : null} reason="The processor’s power limits are not readable here." />
       </div>
+      </Disclosure>
     </Panel>
   );
 });
@@ -141,18 +147,19 @@ export const SpecsPanel = memo(function SpecsPanel({ detail }: { detail: CpuDeta
       )}
       <Row label="Runs on" value={i.virtualized === null ? null : i.virtualized ? 'A virtual machine' : 'Physical hardware'} reason="Not reported." />
       {caches.length > 0 && (
-        <div className="mt-2 border-t border-line pt-1">
+        <Disclosure title="Caches" summary={`${caches.length} levels`}>
+        <div>
           {caches.map((c) => {
             const v = cacheValue(c);
             return <Row key={`${c.level}-${c.type}`} label={cacheLabel(c)} value={v.total} hint={v.split ?? undefined} />;
           })}
         </div>
+        </Disclosure>
       )}
       {features.length > 0 && (
-        <div className="mt-3 border-t border-line pt-3">
-          <p className="mb-2 text-[12px] text-muted">Instruction sets and features</p>
+        <Disclosure title="Instruction sets and features" summary={`${features.length}`}>
           <div className="flex flex-wrap gap-1.5">{features.map((f) => <Badge key={f} tone="muted" dot={false}>{f}</Badge>)}</div>
-        </div>
+        </Disclosure>
       )}
     </Panel>
   );
@@ -167,26 +174,26 @@ export const ActivityPanel = memo(function ActivityPanel({ detail }: { detail: C
   return (
     <Panel title="Where the time goes" icon={ActivityIcon} hue="cpu" meta="since the last update">
       {segments.length > 0 ? (
-        <>
-          <div className="flex h-3 overflow-hidden rounded-full bg-surface-3" role="img"
-            aria-label={segments.map((s) => `${s.label} ${s.percent.toFixed(0)} percent`).join(', ')}>
-            {segments.filter((s) => s.key !== 'idlePercent').map((s) => (
-              <span key={s.key} style={{ width: `${s.percent}%`, background: s.color, transition: 'width 400ms ease' }} />
-            ))}
-          </div>
-          <ul className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+          <Donut
+            size={150}
+            segments={segments.map((s) => ({ label: s.label, value: s.percent, color: s.color }))}
+            center={<><span className="num text-[26px] font-semibold leading-none text-ink">{Math.round(100 - (detail.time.idlePercent ?? 0))}<span className="ml-0.5 text-[13px] text-muted">%</span></span><span className="mt-1 text-[11px] text-faint">busy</span></>}
+          />
+          <ul className="min-w-[200px] flex-1 space-y-1.5">
             {segments.map((s) => (
               <li key={s.key} className="flex items-center gap-2 text-[12px]">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color, border: s.key === 'idlePercent' ? '1px solid var(--line)' : undefined }} />
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color, border: s.key === 'idlePercent' ? '1px solid var(--line-strong)' : undefined }} />
                 <span className="truncate text-muted">{s.label}</span>
                 <span className="num ml-auto text-ink">{s.percent.toFixed(1)}%</span>
               </li>
             ))}
           </ul>
-        </>
+        </div>
       ) : <p className="text-[12px] text-faint">The breakdown appears after the second reading.</p>}
 
-      <div className="mt-3 border-t border-line pt-1">
+      <Disclosure title="Activity counters">
+      <div>
         <Row label="Load average (1 · 5 · 15 min)" value={load.every(num) ? load.map((v) => v.toFixed(2)).join(' · ') : null}
           reason={detail.platform === 'windows' ? 'Windows has no load average.' : 'Not reported.'} />
         <Row label={detail.platform === 'windows' ? 'Processor queue' : 'Runnable tasks'}
@@ -197,6 +204,7 @@ export const ActivityPanel = memo(function ActivityPanel({ detail }: { detail: C
         <Row label="Interrupts" value={formatRate(a.interruptsPerSec)} reason="Appears after the second reading." />
         {detail.platform === 'windows' && <Row label="System calls" value={formatRate(a.systemCallsPerSec)} reason="Appears after the second reading." />}
       </div>
+      </Disclosure>
     </Panel>
   );
 });

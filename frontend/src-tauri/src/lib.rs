@@ -47,6 +47,7 @@ pub fn run() {
             commands::get_startup_behavior,
             commands::set_startup_behavior,
             commands::begin_restart,
+            commands::open_external,
         ])
         .setup(move |app| {
             // The tray exists exactly while a background mode is chosen; if the desktop has no notification area the

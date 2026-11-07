@@ -45,7 +45,7 @@ export default function ServiceControls() {
         </span>
       </span>
 
-      <div className="flex items-center gap-0.5 rounded-full bg-surface-2 p-1">
+      <div className="flex items-center gap-0.5 rounded-[var(--r-md)] border border-line bg-surface-2 p-0.5">
         <Button
           variant="ghost"
           size="sm"

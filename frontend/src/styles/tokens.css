@@ -1,99 +1,98 @@
 /*
-  Design tokens. The look is built around one idea: every subsystem owns a hue
-  (CPU orange, memory violet, storage cyan, network blue, battery lime, system
-  pink) and that hue follows it everywhere — navigation, charts, rings, tiles.
-  Severity (ok / warn / critical) is separate and always printed as a word, so
-  colour is never the only signal.
+  Design tokens. One idea: neutral graphite surfaces, one vivid accent.
+    - Chrome (navigation, focus, primary actions, the main series of a chart) uses --accent.
+    - Data series that must be told apart in one chart (download vs upload, CPU time classes) use the
+      restrained categorical palette --hue-*. It never decorates; it only separates series.
+    - Severity (ok / warn / critical) is separate and always printed as a word, so colour is never the only signal.
 */
 :root {
   color-scheme: dark;
 
-  --bg: #0c0e1a;
-  --bg-glow: #1a1840;
-  --surface: #141729;
-  --surface-2: #1b1f36;
-  --surface-3: #242946;
-  --line: rgba(160, 170, 255, 0.1);
-  --line-strong: rgba(160, 170, 255, 0.2);
+  --bg: #0d0e11;
+  --surface: #14161a;
+  --surface-2: #1a1d22;
+  --surface-3: #22262d;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.15);
 
-  --text: #eef0ff;
-  --text-muted: #a0a6c4;
-  --text-faint: #6f7698;
+  --text: #eceef2;
+  --text-muted: #9ba1ad;
+  --text-faint: #6c7380;
 
-  --primary: #eef0ff;
-  --on-primary: #0c0e1a;
-  --focus: #94a6ff;
+  --accent: #7c6cff;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --on-accent: #ffffff;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+  --focus: #a79cff;
 
-  --ok: #4ade80;
-  --warn: #fbbf24;
-  --critical: #fb5a6e;
-  --info: #5b9bff;
+  --ok: #3ddc97;
+  --warn: #f5b942;
+  --critical: #ff5d73;
+  --info: #5aa9ff;
 
-  --hue-overview: #94a6ff;
-  --hue-analytics: #818cf8;
-  --hue-cpu: #ff8a3d;
-  --hue-ram: #a78bfa;
-  --hue-gpu: #34d399;
+  /* Categorical data palette: separates series, never decorates. */
+  --hue-overview: var(--accent);
+  --hue-analytics: var(--accent);
+  --hue-cpu: #8b7bff;
+  --hue-ram: #4fc3f7;
+  --hue-gpu: #3ddc97;
   --hue-overlay: #f472b6;
-  --hue-disk: #22d3ee;
-  --hue-net: #5b9bff;
-  --hue-power: #a3e635;
-  --hue-sys: #f472b6;
-  --hue-updates: #fcd34d;
+  --hue-disk: #2dd4bf;
+  --hue-net: #5aa9ff;
+  --hue-power: #b4e34d;
+  --hue-sys: #c084fc;
+  --hue-updates: #f5b942;
 
-  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
-  --font-ui: system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Inter Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  --r-xl: 24px;
-  --r-lg: 18px;
-  --r-md: 12px;
-  --r-sm: 8px;
+  --r-xl: 18px;
+  --r-lg: 14px;
+  --r-md: 10px;
+  --r-sm: 7px;
 
-  --shadow-pop: 0 28px 56px -16px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(160, 170, 255, 0.08);
-  --overlay: rgba(8, 9, 20, 0.66);
+  --shadow-pop: 0 24px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --overlay: rgba(6, 7, 9, 0.7);
 
-  --rail-w: 224px;
-  --rail-w-collapsed: 72px;
+  --rail-w: 232px;
+  --rail-w-collapsed: 68px;
 }
 
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg: #eeeff8;
-  --bg-glow: #ddd9ff;
+  --bg: #f1f2f5;
   --surface: #ffffff;
-  --surface-2: #f5f5fc;
-  --surface-3: #e9e9f6;
-  --line: rgba(40, 40, 100, 0.1);
-  --line-strong: rgba(40, 40, 100, 0.2);
+  --surface-2: #f6f7f9;
+  --surface-3: #eceef2;
+  --line: rgba(20, 24, 40, 0.09);
+  --line-strong: rgba(20, 24, 40, 0.2);
 
-  --text: #15162e;
-  --text-muted: #565b7c;
-  --text-faint: #7c819f;
+  --text: #15171c;
+  --text-muted: #565c68;
+  --text-faint: #7b818d;
 
-  --primary: #15162e;
-  --on-primary: #ffffff;
-  --focus: #4f46e5;
+  --accent: #5b45f0;
+  --focus: #5b45f0;
 
-  --ok: #16a34a;
-  --warn: #b45309;
-  --critical: #d12a41;
+  --ok: #12945f;
+  --warn: #a8630a;
+  --critical: #d1263e;
   --info: #1d6fe0;
 
-  --hue-overview: #4f46e5;
-  --hue-analytics: #4f46e5;
-  --hue-cpu: #d4600a;
-  --hue-ram: #6d4fe0;
-  --hue-gpu: #0f9f6e;
+  --hue-cpu: #5b45f0;
+  --hue-ram: #0e86b8;
+  --hue-gpu: #12945f;
   --hue-overlay: #c4337f;
-  --hue-disk: #0e8fb0;
+  --hue-disk: #0f9488;
   --hue-net: #1d6fe0;
   --hue-power: #5f8f0c;
-  --hue-sys: #c2327f;
-  --hue-updates: #a16207;
+  --hue-sys: #8f3fd6;
+  --hue-updates: #a8630a;
 
-  --shadow-pop: 0 28px 56px -16px rgba(30, 30, 80, 0.3), 0 0 0 1px rgba(40, 40, 100, 0.06);
-  --overlay: rgba(30, 30, 70, 0.36);
+  --shadow-pop: 0 24px 48px -12px rgba(20, 24, 40, 0.28), 0 0 0 1px rgba(20, 24, 40, 0.06);
+  --overlay: rgba(20, 24, 40, 0.4);
 }
 
 @theme {
@@ -106,6 +105,7 @@
   --color-ink: var(--text);
   --color-muted: var(--text-muted);
   --color-faint: var(--text-faint);
+  --color-accent: var(--accent);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-critical: var(--critical);

@@ -15,7 +15,8 @@ export type Hue =
   | 'updates'
   | 'neutral';
 
-export const hueVar = (hue: Hue) => (hue === 'neutral' ? 'var(--text-muted)' : `var(--hue-${hue})`);
+/** Chrome (glyphs, bars, rings) uses the one accent; the per-subsystem --hue-* palette only separates chart series. */
+export const hueVar = (hue: Hue) => (hue === 'neutral' ? 'var(--text-muted)' : 'var(--accent)');
 
 /** Inline style that sets the `--h` custom property for a subtree. */
 export const hueStyle = (hue: Hue): CSSProperties => ({ ['--h' as string]: hueVar(hue) });

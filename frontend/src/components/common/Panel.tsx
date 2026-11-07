@@ -47,7 +47,7 @@ export default function Panel({
                 <Icon className="h-4 w-4" strokeWidth={2} />
               </span>
             )}
-            {title && <h2 className="num truncate text-[15px] font-semibold text-ink">{title}</h2>}
+            {title && <h2 className="truncate text-[13px] font-semibold tracking-tight text-ink">{title}</h2>}
             {meta && <span className="truncate text-[12px] text-faint">{meta}</span>}
           </div>
           {action && <div className="shrink-0">{action}</div>}

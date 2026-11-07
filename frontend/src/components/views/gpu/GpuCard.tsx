@@ -7,7 +7,7 @@ import { usageColor } from '../../../lib/hues';
 import type { GpuAdapter, GpuLiveReading } from '../../../types/system';
 
 import Panel from '../../common/Panel';
-import Sparkline from '../../common/Sparkline';
+import AreaChart from '../../charts/AreaChart';
 import UsageBar from '../../common/UsageBar';
 import { Badge, InfoRow, StatTile, TileGrid } from '../../common/Primitives';
 import { NotReported } from '../ram/cells';
@@ -25,9 +25,11 @@ function Metric({ label, value, detail, percent }: { label: string; value: React
 function Utilization({ reading, memoryLabel }: { reading: GpuLiveReading | undefined; memoryLabel: string }) {
   const percent = reading?.utilizationPercent ?? undefined;
   const history = useMetricHistory(percent);
+  const memoryHistory = useMetricHistory(reading?.memoryUsagePercent ?? undefined);
+  const temperatureHistory = useMetricHistory(reading?.temperatureC ?? undefined);
 
   return (
-    <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="space-y-3">
         <div>
           <div className="mb-1.5 text-[12px] text-muted">GPU usage</div>
@@ -38,7 +40,21 @@ function Utilization({ reading, memoryLabel }: { reading: GpuLiveReading | undef
           {reading?.memoryUsagePercent == null ? <NotReported /> : <UsageBar percent={reading.memoryUsagePercent} hue="gpu" />}
         </div>
       </div>
-      <Sparkline points={history} color={usageColor(percent, 'gpu')} height={72} />
+      <div className="space-y-4">
+        <AreaChart
+          series={[
+            { label: 'GPU usage', color: usageColor(percent, 'gpu'), points: history },
+            ...(memoryHistory.length > 1 ? [{ label: memoryLabel, color: 'var(--hue-ram)', points: memoryHistory }] : []),
+          ]}
+          max={100}
+          height={130}
+          format={(v) => `${Math.round(v)}%`}
+          span={['recent', 'now']}
+        />
+        {temperatureHistory.length > 1 && (
+          <AreaChart series={[{ label: 'Temperature', color: 'var(--warn)', points: temperatureHistory }]} max="auto" height={80} format={(v) => `${Math.round(v)}°`} span={['temperature, recent', 'now']} />
+        )}
+      </div>
     </div>
   );
 }

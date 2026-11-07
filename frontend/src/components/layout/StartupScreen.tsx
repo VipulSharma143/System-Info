@@ -21,7 +21,7 @@ function Heartbeat() {
       <path
         className="heartbeat-line"
         d="M0 26h70l10-16 14 34 12-26 8 8h126"
-        stroke="var(--hue-cpu)"
+        stroke="var(--accent)"
         strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -37,12 +37,11 @@ export default function StartupScreen({ steps, failed, onRetry }: StartupScreenP
 
   return (
     <div
-      className="flex h-screen w-full flex-col items-center justify-center gap-8 px-6 text-ink"
-      style={{ background: 'radial-gradient(900px 520px at 50% 0%, var(--bg-glow), transparent 70%), var(--bg)' }}
+      className="flex h-screen w-full flex-col items-center justify-center gap-8 bg-bg px-6 text-ink"
     >
       <div className="flex flex-col items-center gap-4">
         <BrandMark size={52} />
-        <h1 className="num text-[28px] font-bold leading-none">System Info</h1>
+        <h1 className="text-[26px] font-semibold leading-none tracking-tight">System Info</h1>
         {!failed && <Heartbeat />}
       </div>
 
@@ -69,7 +68,7 @@ export default function StartupScreen({ steps, failed, onRetry }: StartupScreenP
             aria-valuenow={doneCount}
             aria-label="Startup progress"
           >
-            <div className="h-full rounded-full bg-[var(--hue-cpu)] transition-[width] duration-300 ease-out" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
+            <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300 ease-out" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
           </div>
           <ul className="grid grid-cols-2 gap-x-6 gap-y-2.5">
             {steps.map((step) => (

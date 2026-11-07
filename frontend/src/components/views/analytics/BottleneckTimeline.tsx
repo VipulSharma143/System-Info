@@ -27,6 +27,41 @@ function timeOf(ep: BottleneckEpisode): string | undefined {
   return typeof v === 'string' ? v : undefined;
 }
 
+const clampPct = (v: number) => Math.min(100, Math.max(0, v));
+
+/** Where in the selected range each episode happened: one lane per kind, positioned by its recorded start and duration. */
+function EpisodeStrip({ from, to, lanes }: { from?: string; to?: string; lanes: { label: string; color: string; items: { start: string; durationSec: number | null }[] }[] }) {
+  const start = Date.parse(from ?? '');
+  const end = Date.parse(to ?? '');
+  const shown = lanes.filter((l) => l.items.length > 0);
+  if (!(end > start) || shown.length === 0) return null;
+  const span = end - start;
+  return (
+    <div className="mb-5 rounded-[var(--r-md)] bg-surface-2 px-4 py-3">
+      <div className="space-y-2.5">
+        {shown.map((lane) => (
+          <div key={lane.label} className="grid grid-cols-[72px_1fr] items-center gap-3 text-[11px]">
+            <span className="text-muted">{lane.label}</span>
+            <span className="relative h-3 rounded-full bg-surface-3">
+              {lane.items.map((it, i) => {
+                const t = Date.parse(it.start);
+                if (!Number.isFinite(t)) return null;
+                const left = clampPct(((t - start) / span) * 100);
+                const width = Math.max(0.8, Math.min(100 - left, ((it.durationSec ?? 0) * 1000 / span) * 100));
+                return <span key={i} className="absolute inset-y-0 rounded-full" style={{ left: `${left}%`, width: `${width}%`, backgroundColor: lane.color }} />;
+              })}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-[72px_1fr] gap-3 text-[10px] text-faint">
+        <span />
+        <span className="flex justify-between"><span>{formatTimeSafe(from)}</span><span>{formatTimeSafe(to)}</span></span>
+      </div>
+    </div>
+  );
+}
+
 function BottleneckTimeline({ bottlenecks, findNearest }: BottleneckTimelineProps) {
   const [openRow, setOpenRow] = useState<string | null>(null);
 
@@ -54,6 +89,18 @@ function BottleneckTimeline({ bottlenecks, findNearest }: BottleneckTimelineProp
       }
     >
       {!hasAny && <EmptyState icon={Siren} hue="analytics" title="No bottlenecks in this range" description="Nothing stayed under heavy load for long enough to count." />}
+
+      {hasAny && (
+        <EpisodeStrip
+          from={bottlenecks.from}
+          to={bottlenecks.to}
+          lanes={[
+            { label: 'CPU', color: 'var(--hue-cpu)', items: (bottlenecks.sustained_cpu_episodes ?? []).flatMap((e) => (timeOf(e) ? [{ start: timeOf(e)!, durationSec: e.duration_sec ?? null }] : [])) },
+            { label: 'Network', color: 'var(--hue-net)', items: (bottlenecks.sustained_network_episodes ?? []).flatMap((e) => (timeOf(e) ? [{ start: timeOf(e)!, durationSec: e.duration_sec ?? null }] : [])) },
+            { label: 'CPU spikes', color: 'var(--critical)', items: spikes.flatMap((e) => (timeOf(e) ? [{ start: timeOf(e)!, durationSec: null }] : [])) },
+          ]}
+        />
+      )}
 
       {sustained.length > 0 && (
         <div className="overflow-x-auto">
@@ -125,7 +172,7 @@ function BottleneckTimeline({ bottlenecks, findNearest }: BottleneckTimelineProp
                   disabled={!t}
                   className={`num rounded-full px-3 py-1 text-[12px] font-medium transition-colors disabled:opacity-40 ${
                     isOpen
-                      ? 'bg-[var(--primary)] text-[var(--on-primary)]'
+                      ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                       : critical
                         ? 'bg-[color-mix(in_srgb,var(--critical)_16%,transparent)] text-critical hover:bg-[color-mix(in_srgb,var(--critical)_24%,transparent)]'
                         : 'bg-surface-2 text-muted hover:bg-surface-3'

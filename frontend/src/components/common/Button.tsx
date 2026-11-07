@@ -25,8 +25,8 @@ interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
 }
 
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-[var(--primary)] text-[var(--on-primary)] font-semibold hover:opacity-90',
-  secondary: 'border border-line-strong text-ink font-medium hover:bg-surface-3',
+  primary: 'bg-[var(--accent)] text-[var(--on-accent)] font-semibold hover:brightness-110',
+  secondary: 'border border-line-strong bg-surface-2 text-ink font-medium hover:bg-surface-3',
   ghost: 'text-muted font-medium hover:bg-surface-3 hover:text-ink',
   danger: 'text-critical font-medium hover:bg-[color-mix(in_srgb,var(--critical)_14%,transparent)]',
 };
@@ -56,7 +56,7 @@ export default function Button({
       disabled={disabled || loading}
       title={title}
       aria-busy={loading || undefined}
-      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 ${VARIANT[variant]} ${SIZE[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--r-md)] transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 ${VARIANT[variant]} ${SIZE[size]} ${className}`}
       {...rest}
     >
       {loading ? (

@@ -5,7 +5,7 @@ import { summarise } from '../../../lib/network';
 import Figure from '../../common/Figure';
 import Legend from '../../common/Legend';
 import Panel from '../../common/Panel';
-import Sparkline from '../../common/Sparkline';
+import AreaChart from '../../charts/AreaChart';
 import { Badge } from '../../common/Primitives';
 
 interface Props {
@@ -40,21 +40,20 @@ function TrafficPanel({ rx, tx, rxHistory, txHistory, active }: Props) {
         <Reading icon={ArrowDown} color="var(--hue-net)" label="Download" value={rx} peak={down?.peak} average={down?.average} />
         <Reading icon={ArrowUp} color="var(--hue-power)" label="Upload" value={tx} peak={up?.peak} average={up?.average} />
       </div>
-      <div className="relative mt-6 h-28">
-        {[1, 0.5, 0].map((f) => (
-          <div key={f} className="absolute inset-x-0 flex items-center gap-2 text-[10px] text-faint" style={{ top: `${(1 - f) * 100}%`, transform: 'translateY(-50%)' }}>
-            <span className="w-16 shrink-0 text-right">{formatRate(scale * f)}</span>
-            <span className="flex-1 border-t border-dashed border-line" />
-          </div>
-        ))}
-        <div className="absolute inset-y-0 left-[4.5rem] right-0">
-          <div className="absolute inset-0"><Sparkline points={rxHistory} color="var(--hue-net)" max={scale} height={112} dot /></div>
-          <div className="absolute inset-0"><Sparkline points={txHistory} color="var(--hue-power)" max={scale} height={112} dot /></div>
-        </div>
+      <div className="mt-6">
+        <AreaChart
+          series={[
+            { label: 'Download', color: 'var(--hue-net)', points: rxHistory },
+            { label: 'Upload', color: 'var(--hue-power)', points: txHistory },
+          ]}
+          max={scale}
+          height={150}
+          format={formatRate}
+          span={['~80 s ago', 'now']}
+        />
       </div>
-      <div className="mt-3 flex items-center justify-between">
+      <div className="mt-3">
         <Legend items={[{ label: 'Download', color: 'var(--hue-net)' }, { label: 'Upload', color: 'var(--hue-power)' }]} />
-        <span className="text-[12px] text-faint">last ~80 seconds</span>
       </div>
     </Panel>
   );

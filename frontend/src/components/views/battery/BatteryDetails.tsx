@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Cpu, Gauge } from 'lucide-react';
 import type { BatteryInfo } from '../../../types/system';
 import Panel from '../../common/Panel';
+import Donut from '../../charts/Donut';
 import { InfoRow, StatTile, TileGrid, Unavailable } from '../../common/Primitives';
 
 /*
@@ -48,6 +49,20 @@ export const BatteryDetailPanels = memo(function BatteryDetailPanels({ battery }
   return (
     <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-2">
       <Panel title="Capacity" icon={Gauge} hue="power">
+        {battery.fullCapacityMah !== null && battery.designCapacityMah !== null && battery.designCapacityMah > 0 && (
+          <div className="mb-3 flex items-center gap-6">
+            <Donut
+              size={120}
+              thickness={12}
+              segments={[
+                { label: 'Full-charge capacity', value: Math.min(battery.fullCapacityMah, battery.designCapacityMah), color: 'var(--hue-power)' },
+                { label: 'Worn away', value: Math.max(0, battery.designCapacityMah - battery.fullCapacityMah), color: 'var(--surface-3)' },
+              ]}
+              center={<><span className="num text-[22px] font-semibold leading-none text-ink">{((battery.fullCapacityMah / battery.designCapacityMah) * 100).toFixed(0)}<span className="ml-0.5 text-[12px] text-muted">%</span></span><span className="mt-1 text-[10px] text-faint">of design</span></>}
+            />
+            <p className="text-[12px] leading-relaxed text-muted">How much of the battery's original capacity it can still hold when full.</p>
+          </div>
+        )}
         <InfoRow label="Design capacity" value={capacity(battery.designCapacityMah, unit)} />
         <InfoRow label="Full-charge capacity" value={capacity(battery.fullCapacityMah, unit)} />
         <InfoRow label="Current charge" value={capacity(battery.nowCapacityMah, unit)} />

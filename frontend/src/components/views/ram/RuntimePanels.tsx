@@ -7,9 +7,9 @@ import type { RamDetails } from '../../../types/system';
 
 import Panel from '../../common/Panel';
 import Skeleton from '../../common/Skeleton';
-import Sparkline from '../../common/Sparkline';
 import UsageBar from '../../common/UsageBar';
-import UsageRing from '../../common/UsageRing';
+import AreaChart from '../../charts/AreaChart';
+import Donut, { type DonutSegment } from '../../charts/Donut';
 import { InfoRow, StatTile, TileGrid } from '../../common/Primitives';
 import { usageColor } from '../../../lib/hues';
 
@@ -49,12 +49,50 @@ function CompactTile({ label, bytes }: { label: string; bytes: number | null }) 
   );
 }
 
-/** Headline panel: the ring, the three numbers that matter, and the recent trend underneath. */
+/**
+ * Where the memory is, from figures the machine reported: used, the reclaimable cache and buffers (part of
+ * "available"), and what is plainly free. When the platform reports no cache split, it is just used and available.
+ */
+function memorySegments(ram: RamDetails): DonutSegment[] {
+  const used = Math.max(0, ram.usedBytes);
+  const available = Math.max(0, ram.availableBytes);
+  const cache = Math.min(available, Math.max(0, (ram.cachedBytes ?? 0) + (ram.buffersBytes ?? 0)));
+  const hasSplit = ram.cachedBytes !== null || ram.buffersBytes !== null;
+  return hasSplit
+    ? [
+        { label: 'Used', value: used, color: usageColor(ram.usedPercent, 'ram') },
+        { label: 'Cache and buffers', value: cache, color: 'var(--hue-ram)' },
+        { label: 'Free', value: available - cache, color: 'var(--surface-3)' },
+      ]
+    : [
+        { label: 'Used', value: used, color: usageColor(ram.usedPercent, 'ram') },
+        { label: 'Available', value: available, color: 'var(--surface-3)' },
+      ];
+}
+
+/** Headline panel: the breakdown donut, the three numbers that matter, and the recent trend underneath. */
 export const Overview = memo(function Overview({ ram, history }: { ram: RamDetails; history: number[] }) {
+  const segments = memorySegments(ram);
   return (
     <Panel variant="hero" title="Memory" icon={MemoryStick} hue="ram">
       <div className="flex flex-wrap items-center gap-8">
-        <UsageRing percent={ram.usedPercent} hue="ram" />
+        <div className="flex items-center gap-6">
+          <Donut
+            size={164}
+            thickness={16}
+            segments={segments}
+            center={<><span className="num text-[30px] font-semibold leading-none text-ink">{ram.usedPercent.toFixed(0)}<span className="ml-0.5 text-[14px] text-muted">%</span></span><span className="mt-1 text-[11px] text-faint">used</span></>}
+          />
+          <ul className="space-y-1.5 max-sm:hidden">
+            {segments.map((s) => (
+              <li key={s.label} className="flex items-center gap-2 text-[12px]">
+                <span className="h-2 w-2 rounded-full" style={{ background: s.color, border: '1px solid var(--line-strong)' }} />
+                <span className="text-muted">{s.label}</span>
+                <span className="num ml-3 font-medium text-ink">{formatMemory(s.value)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile hue="ram" label="Total" value={formatMemory(ram.totalBytes)} detail="Visible to the OS" />
           <StatTile hue="ram" label="Used" value={formatMemory(ram.usedBytes)} percentForColor={ram.usedPercent} detail={`${formatPercent(ram.usedPercent)} of total`} />
@@ -62,8 +100,7 @@ export const Overview = memo(function Overview({ ram, history }: { ram: RamDetai
         </div>
       </div>
       <div className="mt-6">
-        <Sparkline points={history} color={usageColor(ram.usedPercent, 'ram')} height={44} dot />
-        <div className="mt-1 text-right text-[12px] text-faint">memory in use, last couple of minutes</div>
+        <AreaChart series={[{ label: 'Memory in use', color: usageColor(ram.usedPercent, 'ram'), points: history }]} max={100} height={120} format={(v) => `${Math.round(v)}%`} span={['last couple of minutes', 'now']} />
       </div>
       {ram.note && <p className="mt-3 text-[12px] text-faint">{ram.note}</p>}
     </Panel>

@@ -25,6 +25,7 @@ import { LoadingState, OfflineBanner } from './components/common/States';
 import OverviewView from './components/views/OverviewView';
 
 // Everything but the first screen is loaded the first time it is opened.
+const AboutView = lazy(() => import('./components/views/AboutView'));
 const AnalyticsView = lazy(() => import('./components/views/AnalyticsView'));
 const ProcessesView = lazy(() => import('./components/views/ProcessesView'));
 const CpuView = lazy(() => import('./components/views/CpuView'));
@@ -187,6 +188,7 @@ function AppContent({ onRetryStartup }: { onRetryStartup: () => void }) {
         <SystemView info={info} infoError={infoError} onRetryInfo={retryInfo} data={data} gpus={gpus} gpuError={gpuError} active={activeSection === 'system'} />
       )}
       {show('updates', <UpdatesView updater={updater} />)}
+      {show('about', <AboutView />)}
 
       {isTauri() && <FirstRunDialog />}
 

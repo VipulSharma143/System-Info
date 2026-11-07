@@ -21,12 +21,10 @@ interface AppShellProps {
   children: ReactNode;
 }
 
+/** A full-bleed window: a flat navigation rail on the left, the page header and a scrolling content area on the right. */
 export default function AppShell({ title, description, hue, topBarAction, children, ...rail }: AppShellProps) {
   return (
-    <div
-      className="flex h-screen w-full gap-3 overflow-hidden p-3 text-ink max-md:p-0"
-      style={{ background: 'radial-gradient(900px 480px at 12% -8%, var(--bg-glow), transparent 65%), var(--bg)' }}
-    >
+    <div className="flex h-screen w-full overflow-hidden bg-bg text-ink">
       <Sidebar
         connection={rail.connection}
         theme={rail.theme}
@@ -39,7 +37,7 @@ export default function AppShell({ title, description, hue, topBarAction, childr
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar title={title} description={description} hue={hue} action={topBarAction} />
-        <main className="flex-1 overflow-y-auto max-md:pb-24">{children}</main>
+        <main className="flex-1 overflow-y-auto pt-5 max-md:pb-24">{children}</main>
       </div>
     </div>
   );

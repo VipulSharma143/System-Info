@@ -21,6 +21,14 @@ function StatsSummary({ stats }: { stats: StatsResponse }) {
 
   return (
     <Panel title="Stats" icon={BarChart3} hue="analytics" meta={`${stats.count} samples`}>
+      <div className="mb-5">
+        <p className="eyebrow mb-2">Processor load across this range</p>
+        <div className="relative h-3 rounded-full bg-surface-3" role="img" aria-label={`Lowest ${cpu.min} percent, average ${cpu.mean} percent, highest ${cpu.max} percent`}>
+          <span className="absolute inset-y-0 rounded-full bg-[color-mix(in_srgb,var(--hue-cpu)_45%,transparent)]" style={{ left: `${Math.min(100, Math.max(0, cpu.min))}%`, width: `${Math.max(1, Math.min(100, cpu.max) - Math.min(100, Math.max(0, cpu.min)))}%` }} />
+          <span className="absolute top-1/2 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--hue-cpu)]" style={{ left: `${Math.min(100, Math.max(0, cpu.mean))}%` }} title="Average" />
+        </div>
+        <div className="num mt-1.5 flex justify-between text-[10px] text-faint"><span>0%</span><span>50%</span><span>100%</span></div>
+      </div>
       <div className="mb-4 flex flex-wrap gap-x-8 gap-y-3">
         {([['Average', cpu.mean], ['Lowest', cpu.min], ['Highest', cpu.max]] as const).map(([label, value]) => (
           <div key={label}>

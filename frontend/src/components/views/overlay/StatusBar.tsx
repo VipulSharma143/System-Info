@@ -35,7 +35,7 @@ function StatusBar({ snapshot, now, compact, onCompact }: Props) {
         </span>
       </div>
       <button type="button" onClick={() => onCompact(!compact)} aria-pressed={compact}
-        className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1.5 text-[12px] font-medium text-muted hover:text-ink">
+        className="inline-flex items-center gap-2 rounded-[var(--r-md)] border border-line-strong bg-surface-2 px-3 py-1.5 text-[12px] font-medium text-muted hover:text-ink">
         {compact ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
         {compact ? 'Full view' : 'Compact'}
       </button>

@@ -25,11 +25,8 @@ interface StatTileProps {
 export function StatTile({ label, value, unit, detail, percentForColor, hue = 'neutral' }: StatTileProps) {
   return (
     <div className="panel min-w-0 rounded-[var(--r-md)] px-4 py-3.5" style={hueStyle(hue)}>
-      <div className="flex items-center gap-2 text-[12px] text-muted">
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: 'var(--h)' }} />
-        <span className="truncate">{label}</span>
-      </div>
-      <div className="mt-2">
+      <div className="eyebrow truncate">{label}</div>
+      <div className="mt-1.5">
         <Figure
           size="sm"
           value={value}
@@ -48,9 +45,8 @@ export function StatTile({ label, value, unit, detail, percentForColor, hue = 'n
 
 export function InfoRow({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="flex items-baseline gap-3 py-[7px]">
+    <div className="flex items-baseline justify-between gap-6 border-b border-line py-2 last:border-0">
       <span className="shrink-0 text-[12px] text-muted">{label}</span>
-      <span aria-hidden="true" className="min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-line-strong" />
       <span className="min-w-0 truncate text-right text-[13px] font-medium text-ink">
         {value}
         {hint && <span className="ml-1.5 text-[11px] font-normal text-faint">{hint}</span>}
@@ -106,10 +102,20 @@ export function Unavailable({ reason }: { reason?: string | null }) {
 export function TileGrid({ children, cols = 4 }: { children: ReactNode; cols?: 2 | 3 | 4 }) {
   const colClass =
     cols === 2 ? 'sm:grid-cols-2' : cols === 3 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-4';
-  return <div className={`grid grid-cols-1 gap-3.5 ${colClass}`}>{children}</div>;
+  return <div className={`grid grid-cols-1 gap-4 ${colClass}`}>{children}</div>;
+}
+
+/** Names a group of panels on a long page (System): small caps label with an optional one-line purpose. */
+export function SectionTitle({ title, description }: { title: string; description?: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 pt-3">
+      <h2 className="eyebrow">{title}</h2>
+      {description && <p className="text-[12px] text-faint">{description}</p>}
+    </div>
+  );
 }
 
 /** Page padding and vertical rhythm shared by every view. */
 export function ViewContainer({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-[1280px] space-y-3.5 px-6 pb-8 pt-1 max-md:px-4">{children}</div>;
+  return <div className="mx-auto w-full max-w-[1400px] space-y-4 px-8 pb-10 pt-1 max-md:px-4">{children}</div>;
 }

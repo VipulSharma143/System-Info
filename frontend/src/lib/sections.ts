@@ -13,6 +13,7 @@ export const SECTIONS = [
   { id: 'battery', label: 'Battery', hue: 'power', title: 'Battery', description: 'Charge, health and power draw' },
   { id: 'system', label: 'System', hue: 'sys', title: 'System', description: 'Hardware and operating system details' },
   { id: 'updates', label: 'Updates', hue: 'updates', title: 'Updates', description: 'New versions and release notes' },
+  { id: 'about', label: 'About', hue: 'sys', title: 'About', description: 'Who made System Info, and why' },
 ] as const satisfies readonly { id: string; label: string; hue: Hue; title: string; description: string }[];
 
 export type SectionId = (typeof SECTIONS)[number]['id'];

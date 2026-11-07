@@ -3,6 +3,8 @@
 //! shell access") — these four commands are the entire API; there is no
 //! generic "run this command" entry point anywhere in the app.
 
+use std::process::{Command, Stdio};
+
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::process::{PrepareResult, ServiceManager, ServiceStatus};
@@ -121,4 +123,78 @@ fn error_chain(prefix: &str, err: &dyn std::error::Error) -> String {
         source = cause.source();
     }
     out
+}
+
+/// The only web addresses the app opens outside its own window: the three links on the About page. Exact matches
+/// only, so this can never turn into "open whatever the page asks for".
+const EXTERNAL_LINKS: [&str; 3] = [
+    "https://vipul-portfolio-blgs.onrender.com/",
+    "https://github.com/VipulSharma143",
+    "https://www.linkedin.com/in/vipul-sharma-b82215193/",
+];
+
+fn is_allowed_external(url: &str) -> bool {
+    EXTERNAL_LINKS.contains(&url)
+}
+
+#[cfg(windows)]
+fn default_browser_command(url: &str) -> Command {
+    // rundll32 hands the address straight to the shell's URL handler: no command-line parsing of the address.
+    let mut command = Command::new("rundll32");
+    command.args(["url.dll,FileProtocolHandler", url]);
+    command
+}
+
+#[cfg(not(windows))]
+fn default_browser_command(url: &str) -> Command {
+    let mut command = Command::new("xdg-open");
+    command.arg(url);
+    command
+}
+
+/// Opens one of the About page's links in the system's default browser. The webview is not a browser, so a plain
+/// link inside it would open another app window instead.
+#[tauri::command]
+pub fn open_external(url: String) -> Result<(), String> {
+    if !is_allowed_external(&url) {
+        return Err("that address is not one the app opens".to_string());
+    }
+    let mut child = default_browser_command(&url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("could not open the browser: {e}"))?;
+    // Reaped on its own thread: some openers stay alive until the browser closes, and none may be left as a zombie.
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod external_link_tests {
+    use super::is_allowed_external;
+
+    #[test]
+    fn only_the_about_page_links_are_opened() {
+        assert!(is_allowed_external("https://github.com/VipulSharma143"));
+        assert!(is_allowed_external("https://vipul-portfolio-blgs.onrender.com/"));
+        assert!(is_allowed_external("https://www.linkedin.com/in/vipul-sharma-b82215193/"));
+    }
+
+    #[test]
+    fn anything_else_is_refused() {
+        for url in [
+            "",
+            "https://github.com/VipulSharma143/",
+            "https://github.com/VipulSharma143 --flag",
+            "https://github.com.evil.example/VipulSharma143",
+            "http://github.com/VipulSharma143",
+            "file:///etc/passwd",
+            "calc.exe",
+        ] {
+            assert!(!is_allowed_external(url), "{url} must be refused");
+        }
+    }
 }

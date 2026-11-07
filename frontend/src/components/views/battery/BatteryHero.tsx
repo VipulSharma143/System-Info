@@ -4,7 +4,7 @@ import type { BatteryInfo } from '../../../types/system';
 import Figure from '../../common/Figure';
 import Panel from '../../common/Panel';
 import { Badge, type BadgeTone } from '../../common/Primitives';
-import Sparkline from '../../common/Sparkline';
+import AreaChart from '../../charts/AreaChart';
 import UsageBar from '../../common/UsageBar';
 
 function batteryTone(battery: BatteryInfo): BadgeTone {
@@ -31,8 +31,7 @@ function BatteryHero({ battery, chargeHistory }: { battery: BatteryInfo; chargeH
           )}
         </div>
         <div className="min-w-[220px] flex-1">
-          {chargeHistory.length > 1 ? <Sparkline points={chargeHistory} color="var(--hue-power)" height={56} dot /> : <div className="h-14" />}
-          <div className="mt-1 text-right text-[12px] text-faint">charge, last ~80 seconds</div>
+          <AreaChart series={[{ label: 'Charge', color: 'var(--hue-power)', points: chargeHistory }]} max={100} height={120} format={(v) => `${Math.round(v)}%`} span={['~80 s ago', 'now']} />
         </div>
       </div>
       {battery.capacityPercent !== null && (

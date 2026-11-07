@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { ChevronDown, Cpu, MemoryStick, Monitor, type LucideIcon } from 'lucide-react';
 import { hueStyle } from '../../../lib/hues';
-import Sparkline from '../../common/Sparkline';
+import AreaChart from '../../charts/AreaChart';
 import { usageColor } from '../../../lib/hues';
 import Gauge from './Gauge';
 import { CoreStrip, EngineList } from './Details';
@@ -25,7 +25,7 @@ function Tile({ tile, compact }: { tile: TileView; compact: boolean }) {
       <header className="flex items-center gap-2.5">
         <span className="glyph"><Icon className="h-4 w-4" strokeWidth={2} /></span>
         <div className="min-w-0">
-          <h2 className="num truncate text-[15px] font-semibold text-ink" title={tile.title}>{tile.title}</h2>
+          <h2 className="truncate text-[14px] font-semibold tracking-tight text-ink" title={tile.title}>{tile.title}</h2>
           <p className="truncate text-[12px] text-faint">{tile.subtitle}</p>
         </div>
       </header>
@@ -33,8 +33,7 @@ function Tile({ tile, compact }: { tile: TileView; compact: boolean }) {
       <div className="mt-4 flex items-center gap-5">
         <Gauge percent={tile.percent} hue={tile.hue} size={compact ? 108 : 132} unknown={tile.kind === 'gpu' ? 'Not reported' : 'Measuring…'} />
         <div className="min-w-0 flex-1">
-          <div className="h-[58px]"><Sparkline points={tile.history} color={usageColor(tile.percent ?? 0, tile.hue)} height={58} /></div>
-          <p className="mt-1 text-[11px] text-faint">Last minute</p>
+          <AreaChart series={[{ label: tile.title, color: usageColor(tile.percent ?? 0, tile.hue), points: tile.history }]} max={100} height={compact ? 64 : 92} format={(v) => `${Math.round(v)}%`} span={['1 min ago', 'now']} />
         </div>
       </div>
 
