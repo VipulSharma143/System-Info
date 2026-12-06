@@ -3,7 +3,21 @@
 All notable changes to SystemInfo are documented here.
 
 ## [Unreleased]
+## [2.7.5] - 2026-12-06
 
+### Changed
+
+- **Engine optimizations.** The native engine now does less work per sample and allocates less memory, so System Info starts faster and uses fewer system resources while monitoring. The values shown are unchanged.
+- **New layout.** Pages have been rearranged so related information sits together and is easier to scan.
+- **New font.** System Info now uses a new typeface across the whole interface for better readability.
+
+### Fixed
+
+- Fixed several UI issues, including alignment and spacing problems.
+
+### Notes
+
+- This is a normal update: install it over your current version and your saved data is kept.
 
 ## [2.7.4] - 2026-10-18
 
