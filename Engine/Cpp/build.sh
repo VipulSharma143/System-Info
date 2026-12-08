@@ -1,27 +1,68 @@
-#!/bin/bash
-# build.sh — builds the native library and copies it to the backend in one step.
-# Run this instead of manually doing cd build && make && cp every time.
 
-set -e  # stop immediately if any command fails
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build"
-BACKEND_DIR="$SCRIPT_DIR/../../backend/SystemMonitor.Api"
+BACKEND_DIR="$PROJECT_ROOT/backend/SystemMonitor.Api"
 
-# BUILD_DIR is gitignored (and stripped from release zips) since it's
-# regenerable CMake output — so it won't exist on a fresh clone. Create it
-# rather than assuming it's there; `cd` into a missing directory fails
-# immediately under `set -e` with a misleading "Native C++ engine build
-# failed" from the caller, giving no hint that the real problem was just a
-# missing folder.
+echo "=================================================="
+echo " Building SystemMonitor Native C++ Engine"
+echo "=================================================="
+
 mkdir -p "$BUILD_DIR"
 
-echo "Building native library..."
-cd "$BUILD_DIR"
-cmake .. > /dev/null
-make
+# Detect operating system
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        PLATFORM="windows"
+        LIBRARY_NAME="systemmonitor_native.dll"
+        ;;
+    Linux*)
+        PLATFORM="linux"
+        LIBRARY_NAME="libsystemmonitor_native.so"
+        ;;
+    Darwin*)
+        PLATFORM="macos"
+        LIBRARY_NAME="libsystemmonitor_native.dylib"
+        ;;
+    *)
+        echo "[ERROR] Unsupported operating system: $(uname -s)"
+        exit 1
+        ;;
+esac
 
-echo "Copying to backend..."
-cp libsystemmonitor_native.so "$BACKEND_DIR/"
+echo "[INFO] Platform: $PLATFORM"
 
-echo "✅ Done. Library built and copied to $BACKEND_DIR"
+# Configure CMake
+cmake -S "$SCRIPT_DIR" -B "$BUILD_DIR"
+
+# Build native engine
+cmake --build "$BUILD_DIR" --config Release --parallel
+
+# Locate generated library
+if [[ "$PLATFORM" == "windows" ]]; then
+    NATIVE_LIBRARY="$BUILD_DIR/Release/$LIBRARY_NAME"
+    if [[ ! -f "$NATIVE_LIBRARY" ]]; then
+        NATIVE_LIBRARY="$BUILD_DIR/$LIBRARY_NAME"
+    fi
+else
+    NATIVE_LIBRARY="$BUILD_DIR/$LIBRARY_NAME"
+fi
+
+# Verify output
+if [[ ! -f "$NATIVE_LIBRARY" ]]; then
+    echo "[ERROR] Native library not found: $LIBRARY_NAME"
+    echo "[INFO] Searching build directory..."
+    find "$BUILD_DIR" -type f
+    exit 1
+fi
+
+# Copy to backend
+mkdir -p "$BACKEND_DIR"
+cp "$NATIVE_LIBRARY" "$BACKEND_DIR/$LIBRARY_NAME"
+
+echo ""
+echo "[OK] Native engine built successfully."
+echo "[OK] Library: $BACKEND_DIR/$LIBRARY_NAME"

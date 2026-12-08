@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
-import type { Theme } from '../../hooks/useTheme';
+import type { AppearanceApi } from '../../hooks/useAppearance';
 import type { ConnectionState } from '../../hooks/useSystemMetrics';
 import type { Hue } from '../../lib/hues';
-import Sidebar, { type NavItem } from './Sidebar';
+import Sidebar from './Sidebar';
+import type { NavItem } from './nav';
 import TopBar from './TopBar';
 
 interface AppShellProps {
   connection: ConnectionState;
-  theme: Theme;
-  onToggleTheme: () => void;
+  appearance: AppearanceApi;
   navItems: NavItem[];
   activeId: string;
   onNavigate: (id: string) => void;
@@ -21,22 +21,51 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-/** A full-bleed window: a flat navigation rail on the left, the page header and a scrolling content area on the right. */
-export default function AppShell({ title, description, hue, topBarAction, children, ...rail }: AppShellProps) {
+/**
+ * Full-bleed adaptive shell supporting Sidebar Rail, Slim Dock, and full-width Top Header layouts.
+ */
+export default function AppShell({
+  title,
+  description,
+  hue,
+  topBarAction,
+  appearance,
+  children,
+  ...rail
+}: AppShellProps) {
+  const layout = appearance.settings.layout;
+  const isTopNav = layout === 'topbar';
+  const sidebarCollapsed = layout === 'dock' ? true : rail.collapsed;
+
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-bg text-ink">
+    <div className="workspace-canvas flex h-screen w-full overflow-hidden text-ink">
       <Sidebar
         connection={rail.connection}
-        theme={rail.theme}
-        onToggleTheme={rail.onToggleTheme}
         items={rail.navItems}
         activeId={rail.activeId}
         onNavigate={rail.onNavigate}
-        collapsed={rail.collapsed}
-        onToggleCollapsed={rail.onToggleCollapsed}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={() => {
+          if (layout === 'dock') {
+            appearance.setLayout('rail');
+            return;
+          }
+          rail.onToggleCollapsed();
+        }}
+        hideOnDesktop={isTopNav}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={title} description={description} hue={hue} action={topBarAction} />
+        <TopBar
+          title={title}
+          description={description}
+          hue={hue}
+          action={topBarAction}
+          appearance={appearance}
+          isTopNav={isTopNav}
+          navItems={rail.navItems}
+          activeId={rail.activeId}
+          onNavigate={rail.onNavigate}
+        />
         <main className="flex-1 overflow-y-auto pt-5 max-md:pb-24">{children}</main>
       </div>
     </div>

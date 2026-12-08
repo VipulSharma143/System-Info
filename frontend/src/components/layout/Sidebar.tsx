@@ -1,93 +1,37 @@
 import { memo } from 'react';
-import {
-  Activity,
-  BatteryMedium,
-  Cpu,
-  Download,
-  HardDrive,
-  Info,
-  LayoutDashboard,
-  ListTree,
-  MemoryStick,
-  Moon,
-  Network,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Sun,
-  UserRound,
-  Gauge,
-  Gpu,
-  type LucideIcon,
-} from 'lucide-react';
-import type { Theme } from '../../hooks/useTheme';
+import { Cpu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { ConnectionState } from '../../hooks/useSystemMetrics';
-import type { Hue } from '../../lib/hues';
 import { APP_VERSION } from '../../lib/version';
 import StatusIndicator from '../common/StatusIndicator';
 import BrandMark from './BrandMark';
-
-export interface NavItem {
-  id: string;
-  label: string;
-  hue: Hue;
-  count?: number;
-  /** Attention dot (the Updates tab when a new version exists). */
-  badge?: boolean;
-}
-
-const ICONS: Record<string, LucideIcon> = {
-  overview: LayoutDashboard,
-  analytics: Activity,
-  processes: ListTree,
-  cpu: Cpu,
-  ram: MemoryStick,
-  gpu: Gpu,
-  overlay: Gauge,
-  storage: HardDrive,
-  network: Network,
-  battery: BatteryMedium,
-  system: Info,
-  updates: Download,
-  about: UserRound,
-};
+import { NAV_GROUPS, NAV_ICONS, type NavItem } from './nav';
 
 interface SidebarProps {
   connection: ConnectionState;
-  theme: Theme;
-  onToggleTheme: () => void;
   items: NavItem[];
   activeId: string;
   onNavigate: (id: string) => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
+  hideOnDesktop?: boolean;
 }
 
-// Destinations are grouped by what the person is trying to do; the order inside a group is the order on screen.
-const GROUPS: { label: string; ids: readonly string[] }[] = [
-  { label: 'Monitor', ids: ['overview', 'cpu', 'gpu', 'ram', 'storage', 'network', 'battery'] },
-  { label: 'Insight', ids: ['analytics', 'processes', 'overlay'] },
-  { label: 'Device', ids: ['system', 'updates', 'about'] },
-];
-
-/*
-  Navigation rail: flat, full height, grouped. On narrow windows it becomes a bottom bar. The accent marks the
-  current page; everything else stays neutral so the data is the only colourful thing on screen.
-*/
+/**
+ * Minimal architectural navigation rail. Collapses to a slim icon dock or converts to a bottom bar on narrow screens.
+ */
 function Sidebar({
   connection,
-  theme,
-  onToggleTheme,
   items,
   activeId,
   onNavigate,
   collapsed,
   onToggleCollapsed,
+  hideOnDesktop = false,
 }: SidebarProps) {
-  const ThemeIcon = theme === 'dark' ? Sun : Moon;
   const byId = new Map(items.map((i) => [i.id, i] as const));
 
   const renderItem = (item: NavItem) => {
-    const Icon = ICONS[item.id] ?? Cpu;
+    const Icon = NAV_ICONS[item.id] ?? Cpu;
     const active = activeId === item.id;
     return (
       <button
@@ -97,68 +41,91 @@ function Sidebar({
         onClick={() => onNavigate(item.id)}
         aria-current={active ? 'page' : undefined}
         aria-label={item.label}
-        className={`relative flex h-9 w-full items-center gap-3 rounded-[var(--r-md)] px-3 text-[13px] transition-colors max-md:w-auto max-md:shrink-0 ${collapsed ? 'justify-center px-0' : ''} ${
-          active ? 'bg-[var(--accent-soft)] font-semibold text-ink' : 'text-muted hover:bg-surface-2 hover:text-ink'
+        className={`group relative flex h-8.5 w-full items-center gap-2.5 rounded-[var(--r-md)] px-2.5 text-[12.5px] transition-all duration-150 max-md:w-auto max-md:shrink-0 ${
+          collapsed ? 'justify-center px-0' : ''
+        } ${
+          active
+            ? 'bg-[var(--accent-soft)] font-semibold text-ink'
+            : 'text-muted hover:bg-surface-2 hover:text-ink'
         }`}
       >
-        {active && <span aria-hidden="true" className="absolute left-0 top-2 h-5 w-[3px] rounded-r-full bg-[var(--accent)] max-md:hidden" />}
-        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`} strokeWidth={active ? 2.2 : 1.9} />
+        {active && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-1.5 h-5 w-[3px] rounded-r-full bg-[var(--accent)] max-md:hidden"
+          />
+        )}
+        <Icon
+          className={`h-[15px] w-[15px] shrink-0 transition-colors ${
+            active ? 'text-[var(--accent)]' : 'text-muted group-hover:text-ink'
+          }`}
+          strokeWidth={active ? 2.2 : 1.85}
+        />
         {!collapsed && <span className="truncate max-md:hidden">{item.label}</span>}
-        {item.badge && <span title="Update available" className={`h-2 w-2 shrink-0 rounded-full bg-[var(--accent)] ${collapsed ? 'absolute right-3 top-2' : 'ml-auto'}`} />}
-        {!collapsed && item.count !== undefined && <span className="num ml-auto text-[11px] text-faint max-md:hidden">{item.count}</span>}
+        {item.badge && (
+          <span
+            title="Update available"
+            className={`h-2 w-2 shrink-0 rounded-full bg-[var(--accent)] ${
+              collapsed ? 'absolute right-2.5 top-1.5' : 'ml-auto'
+            }`}
+          />
+        )}
+        {!collapsed && item.count !== undefined && (
+          <span className="num ml-auto rounded-md bg-surface-2 px-1.5 py-0.5 text-[10.5px] text-faint max-md:hidden">
+            {item.count}
+          </span>
+        )}
       </button>
     );
   };
 
   return (
     <aside
-      className={`z-20 flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 max-md:fixed max-md:inset-x-2 max-md:bottom-2 max-md:h-14 max-md:w-auto max-md:flex-row max-md:items-center max-md:rounded-[var(--r-xl)] max-md:border max-md:px-2 ${
-        collapsed ? 'w-[var(--rail-w-collapsed)]' : 'w-[var(--rail-w)]'
-      }`}
+      className={`z-20 flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 max-md:fixed max-md:inset-x-2 max-md:bottom-2 max-md:h-14 max-md:w-auto max-md:flex-row max-md:items-center max-md:rounded-[var(--r-xl)] max-md:border max-md:px-2 max-md:shadow-[var(--shadow-pop)] ${
+        hideOnDesktop ? 'hidden max-md:flex' : ''
+      } ${collapsed ? 'w-[var(--rail-w-collapsed)]' : 'w-[var(--rail-w)]'}`}
     >
-      <div className={`flex h-[73px] shrink-0 items-center gap-3 border-b border-line max-md:hidden ${collapsed ? 'justify-center' : 'px-5'}`}>
-        <BrandMark />
+      <div
+        className={`flex h-16 shrink-0 items-center gap-3 border-b border-line max-md:hidden ${
+          collapsed ? 'justify-center' : 'px-4'
+        }`}
+      >
+        <BrandMark size={30} />
         {!collapsed && (
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate text-[14px] font-semibold tracking-tight text-ink">System Info</span>
-            <span className="num block text-[11px] text-faint">v{APP_VERSION}</span>
-          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-[13.5px] font-semibold tracking-tight text-ink">System Info</div>
+            <div className="num text-[10.5px] text-faint">v{APP_VERSION}</div>
+          </div>
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3 max-md:flex max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:py-0" aria-label="Sections">
-        {GROUPS.map((group, gi) => (
+      <nav
+        className="flex-1 overflow-y-auto px-2.5 py-3 max-md:flex max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:py-0"
+        aria-label="Sections"
+      >
+        {NAV_GROUPS.map((group, gi) => (
           <div key={group.label} className={`max-md:flex max-md:gap-1 ${gi > 0 ? 'mt-4 max-md:mt-0' : ''}`}>
-            {!collapsed && <div className="eyebrow mb-1.5 px-3 max-md:hidden">{group.label}</div>}
-            {collapsed && gi > 0 && <div aria-hidden="true" className="mx-3 mb-2 border-t border-line max-md:hidden" />}
-            <div className="space-y-0.5 max-md:flex max-md:space-y-0 max-md:gap-1">
-              {group.ids.map((id) => byId.get(id)).filter((i): i is NavItem => i !== undefined).map(renderItem)}
+            {!collapsed && <div className="eyebrow mb-1.5 px-2.5 max-md:hidden">{group.label}</div>}
+            {collapsed && gi > 0 && <div aria-hidden="true" className="mx-2.5 mb-2 border-t border-line max-md:hidden" />}
+            <div className="space-y-0.5 max-md:flex max-md:gap-1 max-md:space-y-0">
+              {group.ids
+                .map((id) => byId.get(id))
+                .filter((i): i is NavItem => i !== undefined)
+                .map(renderItem)}
             </div>
           </div>
         ))}
       </nav>
 
-      <div className="space-y-2 border-t border-line p-3 max-md:hidden">
-        {!collapsed && (
-          <div className="px-2">
-            <StatusIndicator connection={connection} />
-          </div>
-        )}
-        <div className={`flex items-center gap-1 ${collapsed ? 'flex-col' : ''}`}>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className={`flex h-9 items-center justify-center gap-2 rounded-[var(--r-md)] text-[12px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink ${collapsed ? 'w-9' : 'flex-1'}`}
-          >
-            <ThemeIcon className="h-3.5 w-3.5" />
-            {!collapsed && <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>}
-          </button>
+      <div className="border-t border-line p-2.5 max-md:hidden">
+        <div className={`flex items-center gap-2 ${collapsed ? 'justify-center' : 'justify-between px-1.5'}`}>
+          {!collapsed && <StatusIndicator connection={connection} />}
           <button
             type="button"
             onClick={onToggleCollapsed}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--r-md)] text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-md)] text-muted transition-colors hover:bg-surface-2 hover:text-ink"
           >
             {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
           </button>

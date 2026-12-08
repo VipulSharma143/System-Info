@@ -24,10 +24,11 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior: none;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--focus) 35%, transparent);
+    background: color-mix(in srgb, var(--focus) 32%, transparent);
   }
 
   button,
@@ -38,8 +39,8 @@
   }
 
   ::-webkit-scrollbar {
-    width: 12px;
-    height: 12px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -47,7 +48,7 @@
   ::-webkit-scrollbar-thumb {
     background: var(--line-strong);
     border-radius: 999px;
-    border: 3px solid transparent;
+    border: 2px solid transparent;
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {
@@ -77,11 +78,15 @@
 }
 
 @layer utilities {
-  /* Figures: display face with fixed-width digits so live values don't jitter. */
+  /* Figures: display face with fixed-width digits so live values never jitter. */
   .num {
     font-family: var(--font-display);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
+  }
+
+  [data-mono-num='true'] .num {
+    letter-spacing: -0.03em;
   }
 
   @media (prefers-reduced-motion: reduce) {

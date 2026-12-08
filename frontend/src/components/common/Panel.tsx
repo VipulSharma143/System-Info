@@ -6,10 +6,8 @@ interface PanelProps {
   title?: string;
   meta?: ReactNode;
   action?: ReactNode;
-  /** Small tinted glyph before the title. */
   icon?: LucideIcon;
   hue?: Hue;
-  /** `hero` is the larger, hue-washed surface used for the one headline panel of a page. */
   variant?: 'default' | 'hero';
   children: ReactNode;
   className?: string;
@@ -30,9 +28,7 @@ export default function Panel({
   noPad = false,
 }: PanelProps) {
   const hero = variant === 'hero';
-  const px = hero ? 'px-6' : 'px-5';
   const hasHeader = Boolean(title || action);
-  const bodyPad = noPad ? '' : hasHeader ? `${px} pt-2 ${hero ? 'pb-6' : 'pb-5'}` : hero ? 'p-6' : 'p-5';
 
   return (
     <section
@@ -40,20 +36,42 @@ export default function Panel({
       className={`panel min-w-0 ${hero ? 'panel--hero' : ''} ${noPad ? 'overflow-hidden' : ''} ${className}`}
     >
       {hasHeader && (
-        <header className={`flex min-h-12 items-center justify-between gap-3 ${px} ${hero ? 'pt-5' : 'pt-4'} ${noPad ? 'pb-3' : ''}`}>
+        <header
+          className={`flex min-h-11 items-center justify-between gap-3 ${noPad ? 'border-b border-line' : ''}`}
+          style={{
+            paddingLeft: hero ? 'var(--pad-hero)' : 'var(--pad-panel)',
+            paddingRight: hero ? 'var(--pad-hero)' : 'var(--pad-panel)',
+            paddingTop: hero ? 'calc(var(--pad-hero) * 0.8)' : 'calc(var(--pad-panel) * 0.8)',
+            paddingBottom: noPad ? 'calc(var(--pad-panel) * 0.65)' : undefined,
+          }}
+        >
           <div className="flex min-w-0 items-center gap-2.5">
             {Icon && (
               <span className="glyph">
-                <Icon className="h-4 w-4" strokeWidth={2} />
+                <Icon className="h-3.5 w-3.5" strokeWidth={2} />
               </span>
             )}
             {title && <h2 className="truncate text-[13px] font-semibold tracking-tight text-ink">{title}</h2>}
-            {meta && <span className="truncate text-[12px] text-faint">{meta}</span>}
+            {meta && <span className="truncate text-[11.5px] text-faint">{meta}</span>}
           </div>
           {action && <div className="shrink-0">{action}</div>}
         </header>
       )}
-      <div className={`${bodyPad} ${bodyClassName}`}>{children}</div>
+      <div
+        className={bodyClassName}
+        style={
+          noPad
+            ? undefined
+            : {
+                paddingLeft: hero ? 'var(--pad-hero)' : 'var(--pad-panel)',
+                paddingRight: hero ? 'var(--pad-hero)' : 'var(--pad-panel)',
+                paddingBottom: hero ? 'var(--pad-hero)' : 'var(--pad-panel)',
+                paddingTop: hasHeader ? '0.65rem' : hero ? 'var(--pad-hero)' : 'var(--pad-panel)',
+              }
+        }
+      >
+        {children}
+      </div>
     </section>
   );
 }

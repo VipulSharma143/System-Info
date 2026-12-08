@@ -13,7 +13,7 @@ export default function UpdateBanner({
   onDismiss: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-[1280px] px-6 pb-3.5 max-md:px-4">
+    <div className="mx-auto max-w-[1440px] px-8 pb-3.5 max-md:px-4">
       <Callout
         tone="info"
         icon={Sparkles}

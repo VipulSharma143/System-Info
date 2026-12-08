@@ -74,7 +74,7 @@ export default function ServiceControls() {
           icon={Power}
           collapseLabel
           onClick={() => void handleExit()}
-          title="Close System Info (keeps running in the background if you chose that on the System page)"
+          title="Close System Info (keeps running in the background if enabled in Settings)"
         >
           Exit
         </Button>

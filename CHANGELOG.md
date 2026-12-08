@@ -3,6 +3,24 @@
 All notable changes to SystemInfo are documented here.
 
 ## [Unreleased]
+## [2.7.6] - 2026-12-08
+
+### Added
+
+- **New Settings page & Appearance studio.** Customize System Info's look and layout in one place, with a live preview strip and instant updates saved locally.
+- **Six color themes.** Switch between **Obsidian**, **Nordic Frost**, **Phosphor**, **Titanium**, **Warm Paper**, and **Cobalt Night**, plus a quick light/dark toggle and appearance menu in the header.
+- **Six typography options.** Choose between locally bundled **Inter**, **Plus Jakarta Sans**, **DM Sans**, **Space Grotesk**, **JetBrains Mono**, or **System Native**, plus an independent **Mono telemetry numbers** toggle.
+- **Adaptive workspace layouts & density.** Switch between **Sidebar Rail**, **Slim Dock**, and full-width **Top Header** navigation, and choose between **Comfortable** and **Compact** spacing.
+
+### Changed
+
+- **Redesigned dashboard & shell.** Refined cards, surfaces, navigation, status badges, and an asymmetric Bento Overview layout with clickable vital readouts that jump straight to detail views.
+- **Cleaner System page.** Hardware identity, OS details, and motherboard sensors stay on the System page, while startup behavior and saved-data controls move to the new Settings page.
+
+### Notes
+
+- This is a normal update: install it over your current version and your saved data and preferences are kept.
+
 ## [2.7.5] - 2026-12-06
 
 ### Changed

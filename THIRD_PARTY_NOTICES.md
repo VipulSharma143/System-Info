@@ -36,7 +36,7 @@ anything beyond normal use.
 | **lucide-react** (icons) | ISC | Lucide Contributors |
 | **sweetalert2** | MIT | Tristan Edwards, Limon Monte and contributors |
 | **Tailwind CSS** | MIT | Tailwind Labs |
-| **Inter** font (`@fontsource-variable/inter`) | SIL Open Font License 1.1 | The Inter Project Authors; packaged by Fontsource |
+| **Inter**, **Plus Jakarta Sans**, **DM Sans**, **Space Grotesk**, **JetBrains Mono** fonts (`@fontsource-variable/*`) | SIL Open Font License 1.1 | Original font authors; packaged by Fontsource |
 
 Each of these has its own dependencies (transitive packages), which carry their own licenses. The full list for a given
 build can be generated with `npm ls --all` and `cargo tree` (add a license tool such as `cargo about`, or `dotnet list package`

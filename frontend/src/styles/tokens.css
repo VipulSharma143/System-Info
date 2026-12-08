@@ -1,98 +1,279 @@
 /*
-  Design tokens. One idea: neutral graphite surfaces, one vivid accent.
-    - Chrome (navigation, focus, primary actions, the main series of a chart) uses --accent.
-    - Data series that must be told apart in one chart (download vs upload, CPU time classes) use the
-      restrained categorical palette --hue-*. It never decorates; it only separates series.
-    - Severity (ok / warn / critical) is separate and always printed as a word, so colour is never the only signal.
+  Design tokens — 6 curated minimal themes, density controls, and dynamic typography.
+    - Chrome (navigation, focus, primary actions) draws from --accent / --accent-soft.
+    - Telemetry series use --hue-* so multi-series charts stay distinguishable without visual noise.
+    - Severity (--ok / --warn / --critical) is independent and always paired with text labels.
 */
-:root {
+:root,
+[data-theme='obsidian'] {
   color-scheme: dark;
 
-  --bg: #0d0e11;
-  --surface: #14161a;
-  --surface-2: #1a1d22;
-  --surface-3: #22262d;
+  --bg: #08090c;
+  --surface: #101217;
+  --surface-2: #161921;
+  --surface-3: #1e222d;
   --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.15);
+  --line-strong: rgba(255, 255, 255, 0.14);
 
-  --text: #eceef2;
-  --text-muted: #9ba1ad;
-  --text-faint: #6c7380;
+  --text: #eef0f5;
+  --text-muted: #989fab;
+  --text-faint: #636b78;
 
-  --accent: #7c6cff;
+  --accent: #7370ff;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --on-accent: #ffffff;
   --primary: var(--accent);
   --on-primary: var(--on-accent);
-  --focus: #a79cff;
+  --focus: #9b98ff;
 
-  --ok: #3ddc97;
-  --warn: #f5b942;
-  --critical: #ff5d73;
-  --info: #5aa9ff;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --critical: #fb7185;
+  --info: #60a5fa;
 
-  /* Categorical data palette: separates series, never decorates. */
   --hue-overview: var(--accent);
   --hue-analytics: var(--accent);
-  --hue-cpu: #8b7bff;
-  --hue-ram: #4fc3f7;
-  --hue-gpu: #3ddc97;
+  --hue-cpu: #818cf8;
+  --hue-ram: #38bdf8;
+  --hue-gpu: #34d399;
   --hue-overlay: #f472b6;
   --hue-disk: #2dd4bf;
-  --hue-net: #5aa9ff;
-  --hue-power: #b4e34d;
+  --hue-net: #60a5fa;
+  --hue-power: #a3e635;
   --hue-sys: #c084fc;
-  --hue-updates: #f5b942;
+  --hue-updates: #fbbf24;
 
-  --font-display: 'Inter Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
-  --font-ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --r-xl: 18px;
   --r-lg: 14px;
   --r-md: 10px;
   --r-sm: 7px;
 
-  --shadow-pop: 0 24px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --overlay: rgba(6, 7, 9, 0.7);
+  --shadow-pop: 0 24px 48px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --overlay: rgba(5, 6, 9, 0.72);
 
-  --rail-w: 232px;
+  --rail-w: 236px;
   --rail-w-collapsed: 68px;
+
+  --space-gap: 1rem;
+  --pad-panel: 1.25rem;
+  --pad-hero: 1.5rem;
+  --pad-tile: 0.95rem 1rem;
 }
 
-[data-theme='light'] {
+[data-theme='nordic'] {
   color-scheme: light;
 
-  --bg: #f1f2f5;
+  --bg: #f3f5f9;
   --surface: #ffffff;
-  --surface-2: #f6f7f9;
-  --surface-3: #eceef2;
-  --line: rgba(20, 24, 40, 0.09);
-  --line-strong: rgba(20, 24, 40, 0.2);
+  --surface-2: #f7f8fb;
+  --surface-3: #eceff5;
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.17);
 
-  --text: #15171c;
-  --text-muted: #565c68;
-  --text-faint: #7b818d;
+  --text: #111827;
+  --text-muted: #4b5563;
+  --text-faint: #768091;
 
-  --accent: #5b45f0;
-  --focus: #5b45f0;
+  --accent: #2563eb;
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
+  --on-accent: #ffffff;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+  --focus: #2563eb;
 
-  --ok: #12945f;
-  --warn: #a8630a;
-  --critical: #d1263e;
-  --info: #1d6fe0;
+  --ok: #059669;
+  --warn: #b45309;
+  --critical: #dc2626;
+  --info: #2563eb;
 
-  --hue-cpu: #5b45f0;
-  --hue-ram: #0e86b8;
-  --hue-gpu: #12945f;
-  --hue-overlay: #c4337f;
-  --hue-disk: #0f9488;
-  --hue-net: #1d6fe0;
-  --hue-power: #5f8f0c;
-  --hue-sys: #8f3fd6;
-  --hue-updates: #a8630a;
+  --hue-cpu: #4f46e5;
+  --hue-ram: #0284c7;
+  --hue-gpu: #059669;
+  --hue-overlay: #db2777;
+  --hue-disk: #0d9488;
+  --hue-net: #2563eb;
+  --hue-power: #65a30d;
+  --hue-sys: #7c3aed;
+  --hue-updates: #b45309;
 
-  --shadow-pop: 0 24px 48px -12px rgba(20, 24, 40, 0.28), 0 0 0 1px rgba(20, 24, 40, 0.06);
-  --overlay: rgba(20, 24, 40, 0.4);
+  --shadow-pop: 0 24px 48px -12px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.07);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --overlay: rgba(15, 23, 42, 0.36);
+}
+
+[data-theme='terminal'] {
+  color-scheme: dark;
+
+  --bg: #070b0a;
+  --surface: #0d1412;
+  --surface-2: #121c19;
+  --surface-3: #192622;
+  --line: rgba(167, 243, 208, 0.08);
+  --line-strong: rgba(167, 243, 208, 0.17);
+
+  --text: #e6f2ed;
+  --text-muted: #8ea89d;
+  --text-faint: #5b756a;
+
+  --accent: #10b981;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --on-accent: #04120d;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+  --focus: #34d399;
+
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --critical: #fb7185;
+  --info: #2dd4bf;
+
+  --hue-cpu: #10b981;
+  --hue-ram: #2dd4bf;
+  --hue-gpu: #34d399;
+  --hue-overlay: #f472b6;
+  --hue-disk: #22d3ee;
+  --hue-net: #38bdf8;
+  --hue-power: #a3e635;
+  --hue-sys: #818cf8;
+  --hue-updates: #fbbf24;
+
+  --shadow-pop: 0 24px 48px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(16, 185, 129, 0.16);
+  --shadow-card: 0 1px 0 rgba(167, 243, 208, 0.04) inset;
+  --overlay: rgba(3, 7, 6, 0.74);
+}
+
+[data-theme='titanium'] {
+  color-scheme: dark;
+
+  --bg: #0c0b09;
+  --surface: #151310;
+  --surface-2: #1c1915;
+  --surface-3: #25211c;
+  --line: rgba(255, 244, 224, 0.08);
+  --line-strong: rgba(255, 244, 224, 0.16);
+
+  --text: #f3efe8;
+  --text-muted: #a9a194;
+  --text-faint: #726a5e;
+
+  --accent: #f59e0b;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --on-accent: #171003;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+  --focus: #fbbf24;
+
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --critical: #fb7185;
+  --info: #60a5fa;
+
+  --hue-cpu: #f59e0b;
+  --hue-ram: #38bdf8;
+  --hue-gpu: #4ade80;
+  --hue-overlay: #fb7185;
+  --hue-disk: #2dd4bf;
+  --hue-net: #60a5fa;
+  --hue-power: #a3e635;
+  --hue-sys: #e879f9;
+  --hue-updates: #fbbf24;
+
+  --shadow-pop: 0 24px 48px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(245, 158, 11, 0.16);
+  --shadow-card: 0 1px 0 rgba(255, 244, 224, 0.03) inset;
+  --overlay: rgba(8, 7, 5, 0.74);
+}
+
+[data-theme='paper'] {
+  color-scheme: light;
+
+  --bg: #f4f2ec;
+  --surface: #fcfbf8;
+  --surface-2: #f0ede5;
+  --surface-3: #e6e2d8;
+  --line: rgba(28, 25, 23, 0.09);
+  --line-strong: rgba(28, 25, 23, 0.19);
+
+  --text: #1c1917;
+  --text-muted: #57534e;
+  --text-faint: #78716c;
+
+  --accent: #0f766e;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --on-accent: #ffffff;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+  --focus: #0f766e;
+
+  --ok: #15803d;
+  --warn: #b45309;
+  --critical: #be123c;
+  --info: #0369a1;
+
+  --hue-cpu: #0f766e;
+  --hue-ram: #0369a1;
+  --hue-gpu: #15803d;
+  --hue-overlay: #be185d;
+  --hue-disk: #0d9488;
+  --hue-net: #0284c7;
+  --hue-power: #4d7c0f;
+  --hue-sys: #6d28d9;
+  --hue-updates: #b45309;
+
+  --shadow-pop: 0 24px 48px -12px rgba(28, 25, 23, 0.2), 0 0 0 1px rgba(28, 25, 23, 0.08);
+  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --overlay: rgba(28, 25, 23, 0.36);
+}
+
+[data-theme='midnight'] {
+  color-scheme: dark;
+
+  --bg: #080c15;
+  --surface: #0f1626;
+  --surface-2: #151e33;
+  --surface-3: #1c2842;
+  --line: rgba(148, 163, 184, 0.11);
+  --line-strong: rgba(148, 163, 184, 0.22);
+
+  --text: #edf2fb;
+  --text-muted: #94a3b8;
+  --text-faint: #64748b;
+
+  --accent: #38bdf8;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --on-accent: #061826;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+  --focus: #7dd3fc;
+
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --critical: #fb7185;
+  --info: #38bdf8;
+
+  --hue-cpu: #818cf8;
+  --hue-ram: #38bdf8;
+  --hue-gpu: #34d399;
+  --hue-overlay: #f472b6;
+  --hue-disk: #2dd4bf;
+  --hue-net: #38bdf8;
+  --hue-power: #a3e635;
+  --hue-sys: #c084fc;
+  --hue-updates: #fbbf24;
+
+  --shadow-pop: 0 24px 48px -12px rgba(2, 6, 23, 0.8), 0 0 0 1px rgba(56, 189, 248, 0.16);
+  --shadow-card: 0 1px 0 rgba(148, 163, 184, 0.05) inset;
+  --overlay: rgba(2, 6, 23, 0.74);
+}
+
+[data-density='compact'] {
+  --space-gap: 0.75rem;
+  --pad-panel: 0.95rem;
+  --pad-hero: 1.15rem;
+  --pad-tile: 0.72rem 0.85rem;
 }
 
 @theme {
