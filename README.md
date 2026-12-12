@@ -6,7 +6,9 @@
 
 `React 19` · `TypeScript` · `.NET 10` · `Tauri 2 / Rust` · `C++17` · `x86-64 Assembly`
 
-[Features](#-features) · [Architecture](#-architecture) · [Tech Stack](#-tech-stack--why) · [API](#-api-reference) · [Getting Started](#-getting-started) · [Building](#-building--packaging) · [Project Status](./PROJECT_STATUS.md) · [Agent Guide](./AGENT.md)
+[Features](#-features) · [3D Layer Stack](#-3d-layered-architecture-model) · [Architecture](#-architecture) · [Native SIMD](#-native-c--assembly-pipeline) · [Tech Stack](#-tech-stack--why) · [API](#-api-reference) · [Getting Started](#-getting-started) · [Project Status](./PROJECT_STATUS.md) · [Agent Guide](./AGENT.md)
+
+**Sub-module Guides:** [Frontend & Tauri Shell](./frontend/README.md) · [Native C++17 & x86-64 NASM Engine](./Engine/README.md)
 
 </div>
 
@@ -30,6 +32,7 @@ There is no backend cloud service, no account, and no external database. Everyth
 ## ✨ Features
 
 - **Live dashboard** — CPU, RAM, disk, network, and process metrics, polled and cached server-side, with a connection indicator that degrades from `Live` through `Reconnecting` to `Offline`, so a stale reading is never mistaken for a current one.
+- **v2.7.6 Appearance Studio & Bento UI** — interactive **Settings** view and Quick Appearance Switcher featuring **6 curated themes** (`Obsidian`, `Nordic Frost`, `Phosphor`, `Titanium`, `Warm Paper`, `Cobalt Night`), **6 bundled typography families** (`Inter`, `Plus Jakarta Sans`, `DM Sans`, `Space Grotesk`, `JetBrains Mono`, plus `System Native`) via local `@fontsource-variable/*` fonts with optional monospace tabular numerals, **3 adaptive layouts** (`Sidebar Rail`, `Slim Dock`, `Top Header`), and **2 information densities** (`Comfortable`, `Compact`).
 - **Fast startup from cache** — the backend keeps a small versioned cache of slow-to-read system details (`<data>/cache`), and the UI remembers the last dashboard readings, so the window shows data immediately on later launches while fresh values load in the background. A missing, corrupt, outdated or unwritable cache is silently rebuilt.
 - **GPU page** — one card per adapter (any number), with hardware details and live usage, VRAM, temperature, power, clocks and fan where the platform reports them. Linux reads DRM/sysfs plus NVML for NVIDIA; Windows uses WMI/DXGI, performance counters and NVML, and takes an integrated Intel or AMD GPU's temperature from LibreHardwareMonitor's `GPU Core` sensor when its driver reports one. Adapter details are cached between launches.
 - **Overlay tab** — a compact row of live tiles for gaming or heavy work: CPU (usage, temperature), memory, every GPU (usage, video memory, temperature), and a Drives tile with every SSD, NVMe and SATA drive's temperature, each sensor it reports and the drive's own limits. Values a platform cannot report show as an em dash with the reason on hover, never as a made-up zero.
@@ -42,6 +45,34 @@ There is no backend cloud service, no account, and no external database. Everyth
 - **Background and startup choice** — pick *always run in the background* (closing the window keeps System Info running in the notification area), *do not run in the background* (closing quits; the behaviour of every earlier version) or *run automatically at system startup*. It is asked once on a fresh installation only, never during an update, and can be changed later on the System page.
 - **Native desktop app on Windows and Linux** — a real window (not a browser tab) that owns the backend process lifecycle, with Start / Stop / Exit controls, immediate crash detection, and orphan-process hardening (Windows Job Objects; a pid file on Linux).
 - **No hardware values are ever fabricated.** Anything the OS doesn't expose is reported as `Unavailable`, never guessed, defaulted to `0`, or silently omitted — enforced consistently across every metric, on both platforms.
+
+---
+
+## 🧊 3D Layered Architecture Model
+
+System Info spans six vertically decoupled layers — from hardware/storage probes up to the GPU-accelerated React desktop window — with strict fallback isolation at every seam:
+
+```text
+          ╔═══════════════════════════════════════════════════════════════════════════════╗
+         ╱│  LAYER 6 · PRESENTATION (React 19 + TypeScript 6 + Tailwind CSS 4)            │╱│
+        ╱ │    Bento Overview · 12 Views · Settings Studio (6 Themes, 6 Fonts, 3 Layouts) │ │
+       ╠══╪═══════════════════════════════════════════════════════════════════════════════╣ │
+       ║ ╱│  LAYER 5 · DESKTOP SHELL (Tauri 2 + Rust · frontend/src-tauri/)               │╱│
+       ║╱ │    Window Supervision · Win32 Job Objects / Linux PID Guard · Tray · Updater  │ │
+       ╠══╪═══════════════════════════════════════════════════════════════════════════════╣ │
+       ║ ╱│  LAYER 4 · SERVICE HOST (.NET 10 Minimal API · backend/SystemMonitor.Api/)    │╱│
+       ║╱ │    ISystemInfoProvider · SystemSnapshotService · In-Process AnalyticsService  │ │
+       ╠══╪═══════════════════════════════════════════════════════════════════════════════╣ │
+       ║ ╱│  LAYER 3 · NATIVE C++17 ENGINE (Engine/Cpp/)                                  │╱│
+       ║╱ │    extern "C" ABI · CPUID/XGETBV Dispatch · Validating JSONL Parser · SMBIOS  │ │
+       ╠══╪═══════════════════════════════════════════════════════════════════════════════╣ │
+       ║ ╱│  LAYER 2 · x86-64 NASM SIMD KERNELS (Engine/Assembly/)                        │╱│
+       ║╱ │    AVX2 (256-bit YMM) -> SSE2 (128-bit XMM) -> C++ · Win64 & ELF64 Shared ABI │ │
+       ╠══╪═══════════════════════════════════════════════════════════════════════════════╣ │
+       ║ ╱│  LAYER 1 · HARDWARE, OS & LOCAL STORAGE                                       │╱│
+       ║╱ │    WMI/IOCTL/DXGI · /proc & /sys · NVML · LibreHardwareMonitor · data/*.jsonl │╱
+       ╚══╧═══════════════════════════════════════════════════════════════════════════════╝
+```
 
 ---
 
@@ -77,6 +108,56 @@ flowchart TB
 
 ---
 
+## ⚡ Native C++ & Assembly Pipeline
+
+Analytics over multi-day snapshots (`604,800+` seconds/week) goes directly from disk into native SIMD buffers via a runtime-verified dispatch chain ([full native docs](./Engine/README.md)):
+
+```mermaid
+flowchart LR
+    DISK[("data/snapshots/*.jsonl")] -->|"Pinned buffers"| PARSE["C++17 JSONL Parser\nsi_series_parse_lines()"]
+    PARSE -->|"Columnar double[] (NaN = gap)"| GATE{"Length >= 256?\n&amp; Native ready?"}
+    GATE -->|"No / ForceManaged"| CS["Managed C# Fallback\nSeriesEngine.Reference"]
+    GATE -->|"Yes"| CPUID{"si_active_isa()\nCPUID + XGETBV + Selftest"}
+    CPUID -->|"Tier 2"| AVX["x86-64 NASM AVX2\nsi_series_stats_valid_f64_avx2\n4 doubles / cycle, zero alloc"]
+    CPUID -->|"Tier 1"| SSE["x86-64 NASM SSE2\nsi_series_stats_valid_f64_sse2\n2 doubles / cycle, zero alloc"]
+    CPUID -->|"Tier 0"| CPP["Portable C++17\nport_stats_valid()"]
+    AVX --> OUT["AnalyticsService.GetStatsAsync()\nSum · Min · Max · Valid Count"]
+    SSE --> OUT
+    CPP --> OUT
+    CS --> OUT
+```
+
+**Measured SIMD throughput (`kernel_bench`, Release x64, `avx2=1`, median of 7 runs):**
+
+| Kernel | Role | `4,096` elems (L1) Portable / SSE2 / AVX2 | `65,536` elems (L2) Portable / SSE2 / AVX2 | Speedup |
+|---|---|---:|---:|---:|
+| `s_stats` | Sum / Min / Max (dense `f64`) | `7.65` / `15.19` / **`31.16` GB/s** | `7.41` / `14.87` / **`30.06` GB/s** | **4.07×** |
+| `s_valid` | Single-pass NaN-skipping Stats + Count (`f64`, zero heap alloc) | `7.73` / `15.18` / **`30.63` GB/s** | `7.43` / `14.73` / **`29.43` GB/s** | **3.96×** |
+
+### Request & Supervision Sequence
+
+```mermaid
+sequenceDiagram
+    participant UI as React 19 UI (AppShell)
+    participant RS as Tauri 2 Rust Supervisor
+    participant API as .NET 10 Minimal API
+    participant NAT as C++17 / NASM Engine
+    UI->>RS: Launch desktop window (or Settings/Update IPC)
+    RS->>API: Spawn child (:5132) + Job Object / PID guard
+    API->>NAT: Startup si_kernel_selftest() (verify SSE2/AVX2 vs C++)
+    NAT-->>API: Active ISA tier verified (bits == 0)
+    loop Every poll interval (paused when window hidden)
+        UI->>API: GET /api/system/all
+        API-->>UI: Isolated telemetry snapshot + unavailable reasons
+    end
+    UI->>API: GET /api/analytics/stats?minutes=1440
+    API->>NAT: si_series_parse_lines() + si_series_stats_valid()
+    NAT-->>API: Native stats (NaN-filtered in AVX2 YMM registers)
+    API-->>UI: StatsResult JSON
+```
+
+---
+
 ## 🧰 Tech Stack & Why
 
 | Layer | Technology | Responsibility | Why this choice |
@@ -86,7 +167,7 @@ flowchart TB
 | **Desktop Shell** | Tauri 2, Rust, `win32job` (Windows) | Native window, backend process lifecycle, orphan-process prevention | Real OS window instead of a browser tab; Rust gives safe, low-overhead process management with no Electron-sized runtime |
 | **Backend** | C#, .NET 10 Web API (Minimal APIs) | REST endpoints, platform-provider dispatch, snapshot writes, in-process analytics | Strong typing and WMI/`PerformanceCounter` access on Windows without native interop for most metrics |
 | **Native Engine** | C++17, CMake | Kernel/OS-level hardware reads exposed via P/Invoke: CPU topology/features, storage, fans, GPU/VRAM, battery; CPU benchmarking | Direct OS-level access (DXGI, sysfs, `GetLogicalProcessorInformationEx`) where a managed API isn't sufficient or fast enough |
-| **Assembly** | x86-64 NASM | Benchmark loops plus SSE2/AVX2 kernels (vector add, dot product, int32 sum/min/max, memcpy, XOR checksum) chosen at run time by CPUID/XGETBV; used by the memory-bandwidth and kernel-throughput benchmarks | Real, verifiable low-level work: every kernel is checked against a C++ reference, and the Windows x64 and System V ABIs are both assembled from the same source |
+| **Assembly** | x86-64 NASM | Benchmark loops plus SSE2/AVX2 kernels (`series_stats.asm`: dense & NaN-skipping stats, regression sums; `series_scan.asm`: threshold runs & counts; `vector_math.asm`, `stats_kernels.asm`, `memory_kernels.asm`) chosen at run time by CPUID/XGETBV | Real, verifiable low-level performance: `si_series_stats_valid_f64_avx2` reaches `30.63 GB/s` (L1) while eliminating C# heap allocations; every kernel is checked against a C++ reference across Windows x64 and System V ABIs |
 | **Analytics** | C# (`AnalyticsService`, in-process) | Trend analysis, bottleneck detection, stats aggregation over historical snapshots | The backend already owns the snapshot files, so the analysis runs next to them: no second runtime, no extra port, no extra process. |
 | **Storage** | Local JSON Lines files | Historical snapshot persistence | No database to install, configure, or fail to connect to — see [Storage](#-storage--historical-data) below |
 | **Build / Release** | GitHub Actions (`release.yml`, `tests.yml`), Tauri's NSIS bundler, `appimagetool`, `dpkg-deb` | CI builds for both platforms, version-tag-driven GitHub Releases | One release workflow, five jobs (`version` → `tests` → `build-windows` / `build-linux` → `release`), triggered by pushing a new `CHANGELOG.md` entry; the `tests` job gates both builds |
@@ -101,15 +182,16 @@ System Info/
 │   ├── src/
 │   │   ├── App.tsx                 # Startup gate, navigation, lazy-mounted pages
 │   │   ├── components/
-│   │   │   ├── views/              # One thin page per section: OverviewView, AnalyticsView, ProcessesView,
-│   │   │   │   │                   # RamView, GpuView, OverlayView, StorageView, NetworkView, BatteryView, SystemView, UpdatesView
-│   │   │   │   └── <view>/         # Each page's sections: overview/, analytics/, ram/, gpu/, overlay/, storage/,
-│   │   │   │                       # network/, battery/, system/, updates/
+│   │   │   ├── views/              # 12 views: OverviewView, AnalyticsView, ProcessesView, CpuView,
+│   │   │   │   │                   # RamView, GpuView, OverlayView, StorageView, NetworkView, BatteryView, SystemView,
+│   │   │   │   │                   # UpdatesView, SettingsView (6-theme / 6-font / 3-layout Appearance Studio)
+│   │   │   │   └── <view>/         # Each page's sections: overview/, analytics/, cpu/, ram/, gpu/, overlay/,
+│   │   │   │                       # storage/, network/, battery/, system/, updates/, settings/
 │   │   │   ├── common/             # Design-system primitives: Panel, Sparkline, UsageBar,
-│   │   │   │                       # UsageRing, States, Table, Segmented, Button, Primitives, ...
-│   │   │   ├── layout/             # AppShell, Sidebar, TopBar, StartupScreen, ServiceControls, UpdateBanner
-│   │   │   └── *.tsx               # SpeedTestCard (used by NetworkView) and older copies of the
-│   │   │                           # analytics components that nothing imports any more
+│   │   │   │                       # UsageRing, States, Table, Segmented, Button, Primitives, SearchControl, StatusIndicator
+│   │   │   ├── layout/             # AppShell (Rail/Dock/Topbar), Sidebar, TopBar, QuickAppearanceMenu,
+│   │   │   │                       # BrandMark, StartupScreen, ServiceControls, UpdateBanner, nav.ts
+│   │   │   └── SpeedTestCard.tsx   # Client-side Cloudflare speed test card (used by NetworkView)
 │   │   ├── hooks/                  # usePolling (the one fetch/poll/retry loop), useSystemMetrics, useSystemInfo,
 │   │   │                           # useSystemGpu, useGpu, useOverlay, useAnalytics, useSpeedTest, useServiceControl, useUpdater,
 │   │   │                           # useDashboardHistory, useProcessHistory, useFailureAlerts, useTheme, ...
@@ -450,8 +532,8 @@ This is a manual step you run after cutting a release — it isn't wired into CI
 | `build.sh` | Fail-fast full build/validation across every layer, ending with the native/Assembly and C# test suites |
 | `Engine/Cpp/build.sh` | Standalone native-engine build used by `build.sh` |
 | `clean.sh` | Strip generated build artifacts (`node_modules`, `dist`, `bin`/`obj`, caches) before archiving or sharing the repo — never removes source, `.git`, or config |
-| `scripts/sync-version.mjs` | Propagate `CHANGELOG.md`'s top version to all four version-bearing files |
-| `scripts/check-version.mjs` | Verify all four version-bearing files agree (run by CI) |
+| `scripts/sync-version.mjs` | Propagate `CHANGELOG.md`'s top version to all six version-bearing files |
+| `scripts/check-version.mjs` | Verify all six version-bearing files agree (run by CI) |
 | `scripts/archive-changelog.mjs` | Move old `CHANGELOG.md` entries into `CHANGELOG_ARCHIVE.md` |
 
 ---
@@ -462,9 +544,9 @@ Nothing needs Python or a scripting runtime — only the toolchains you already 
 
 | Suite | What it covers | Run it |
 |---|---|---|
-| **Native + Assembly** (`Engine/Cpp/tests/`, ctest) | Every SSE2/AVX2 kernel against a C++ reference at lengths 0–4099 with misaligned pointers; `memcpy` guard bytes; overlap handling; CPUID/OS feature consistency; topology, storage and fan enumeration; argument validation; the regression for the SIMD loop that hung on fewer than 4 iterations; the SMBIOS memory parser (Type 16/17: DDR3/4/5 mapping, capacities, empty slots, ranks, speeds, ECC, truncated/corrupt tables) against hand-built tables, and the Windows `RawSMBIOSData` header handling | `cmake -S native -B native/build-tests -DBUILD_NATIVE_TESTS=ON && cmake --build native/build-tests && ctest --test-dir native/build-tests --output-on-failure` |
-| **C#** (`backend/SystemMonitor.Tests`) | Analytics maths and JSON shape, torn/malformed snapshot lines, empty history, a full 86,400-row day, cancellation, the bounded "all time" query, and the managed native wrappers against plain C# reference implementations | `SYSTEMINFO_NATIVE_DIR=native/build-tests dotnet run --project backend/SystemMonitor.Tests` |
-| **Frontend** (`frontend/tests`, `npm test`) | View-models and helpers behind the pages: formatting, sensors, drive tile, process grouping and totals, overview verdict, interface ranking, startup-behaviour parsing, updater flow, persisted cache | `cd frontend && npm test` |
+| **Native + Assembly** (`Engine/Cpp/tests/`, ctest) | Every SSE2/AVX2 kernel against a C++ reference at lengths 0–4099 with misaligned pointers; NaN-skipping valid stats (`s_valid`); CPUID/OS feature consistency; topology, storage and fan enumeration; argument validation; the SMBIOS memory parser (Type 16/17: DDR3/4/5 mapping, capacities, empty slots, ranks, speeds, ECC, truncated/corrupt tables) and Windows `RawSMBIOSData` header handling | `cmake -S Engine/Cpp -B Engine/Cpp/build-tests -DBUILD_NATIVE_TESTS=ON && cmake --build Engine/Cpp/build-tests --config Release && ctest --test-dir Engine/Cpp/build-tests -C Release --output-on-failure` |
+| **C#** (`backend/SystemMonitor.Tests`) | Analytics maths and JSON shape, torn/malformed snapshot lines, empty history, a full 86,400-row day, cancellation, the bounded "all time" query, and managed native wrappers (`TryStats`, `TryStatsValid`, `TrySlope`, `TryFindRuns`, `TryCollectGe`, `TryParseSnapshots`) against plain C# reference implementations | `SYSTEMINFO_NATIVE_DIR=Engine/Cpp/build-tests dotnet run --project backend/SystemMonitor.Tests` |
+| **Frontend** (`frontend/tests`, `npm test`) | View-models, appearance system (`appearance.ts`), formatting, sensors, drive tile, process grouping and totals, overview verdict, interface ranking, startup-behaviour parsing, updater flow, persisted cache (139 tests across 43 suites) | `cd frontend && npm test` |
 | **Process supervisor and shell logic** (`frontend/src-tauri/supervisor-tests`) | Settings and the fresh-install-vs-update decision, autostart entry formatting, and the one-instance handshake on real sockets; starting services concurrently, `status()` never blocking during startup (the original window-freeze bug), a crashed child reported immediately, a busy port not mistaken for a healthy service, stale-process cleanup, cancellation, no leaked children | `cd frontend/src-tauri/supervisor-tests && cargo test` |
 
 CI runs the native, C#, Rust and frontend suites through the reusable `tests.yml` workflow (Linux, plus Windows/MSVC for the native and C# suites) on every pull request and branch push, and `release.yml` will not build an installer until it passes. `./build.sh` runs the native and C# suites locally.

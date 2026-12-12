@@ -7,6 +7,11 @@
 ;       out->sum = sum of a[0..n), out->min / out->max = smallest / largest element.
 ;       n == 0 leaves *out untouched (the C++ layer never calls with n == 0).
 ;
+;   si_series_stats_valid_f64_{sse2,avx2}(const double* a, size_t n, SiSeriesValidStats* out)
+;       struct SiSeriesValidStats { double sum; double min; double max; long long count; }   (32 bytes)
+;       Same as si_series_stats_f64, except NaN elements are skipped instead of rejected by the caller.
+;       n == 0 leaves *out untouched. If all n elements are NaN (count == 0), stores {0.0, 0.0, 0.0, 0}.
+;
 ;   si_series_regress_f64_{sse2,avx2}(const double* x, const double* y, size_t n, SiSeriesRegress* out)
 ;       struct SiSeriesRegress { double sx; double sy; double sxy; double sxx; }   (32 bytes)
 ;       out->sx = sum x, out->sy = sum y, out->sxy = sum x*y, out->sxx = sum x*x.   n == 0 leaves *out untouched.
@@ -29,6 +34,8 @@ default rel
 section .text
     global si_series_stats_f64_sse2
     global si_series_stats_f64_avx2
+    global si_series_stats_valid_f64_sse2
+    global si_series_stats_valid_f64_avx2
     global si_series_regress_f64_sse2
     global si_series_regress_f64_avx2
 
@@ -140,6 +147,169 @@ si_series_stats_f64_avx2:
     vmovapd xmm2, xmm0
     mov    r10d, 1
     jmp    .t
+
+; ---------------------------------------------------------------- NaN-filtering stats, SSE2
+si_series_stats_valid_f64_sse2:     ; a=ARG1 n=ARG2 out=ARG3
+    test   ARG2, ARG2
+    jz     .ret
+    xorpd  xmm0, xmm0               ; sum
+    pxor   xmm3, xmm3               ; 2x int64 valid count
+    mov    rax, 0x7FF0000000000000  ; +inf identity for min
+    movq   xmm1, rax
+    unpcklpd xmm1, xmm1
+    mov    rax, 0xFFF0000000000000  ; -inf identity for max
+    movq   xmm2, rax
+    unpcklpd xmm2, xmm2
+    mov    r11, ARG2
+    and    r11, -2
+    xor    r10d, r10d
+    xor    eax, eax
+    test   r11, r11
+    jz     .t
+.v:
+    cmp    r10, r11
+    jae    .h
+    movupd xmm4, [ARG1 + r10*8]
+    movapd xmm5, xmm4
+    cmpeqpd xmm5, xmm5              ; all 1s where non-NaN, 0 where NaN
+    psubq  xmm3, xmm5               ; valid count += 1 per non-NaN lane
+    andpd  xmm5, xmm4               ; zero NaN lanes before summing
+    addpd  xmm0, xmm5
+    movapd xmm5, xmm4               ; src1=data, src2=running extrema -> NaN preserves src2
+    maxpd  xmm5, xmm2
+    movapd xmm2, xmm5
+    minpd  xmm4, xmm1
+    movapd xmm1, xmm4
+    add    r10, 2
+    jmp    .v
+.h:
+    movapd xmm5, xmm0
+    unpckhpd xmm5, xmm5
+    addsd  xmm0, xmm5
+    movapd xmm5, xmm1
+    unpckhpd xmm5, xmm5
+    minsd  xmm1, xmm5
+    movapd xmm5, xmm2
+    unpckhpd xmm5, xmm5
+    maxsd  xmm2, xmm5
+    movdqa xmm5, xmm3
+    psrldq xmm5, 8
+    paddq  xmm3, xmm5
+    movq   rax, xmm3
+.t:
+    cmp    r10, ARG2
+    jae    .done
+    movsd  xmm4, [ARG1 + r10*8]
+    ucomisd xmm4, xmm4
+    jp     .skip
+    inc    rax
+    addsd  xmm0, xmm4
+    movapd xmm5, xmm4
+    minsd  xmm5, xmm1
+    movapd xmm1, xmm5
+    maxsd  xmm4, xmm2
+    movapd xmm2, xmm4
+.skip:
+    inc    r10
+    jmp    .t
+.done:
+    test   rax, rax
+    jz     .all_nan
+    movsd  [ARG3], xmm0
+    movsd  [ARG3 + 8], xmm1
+    movsd  [ARG3 + 16], xmm2
+    mov    [ARG3 + 24], rax
+.ret:
+    ret
+.all_nan:
+    xor    eax, eax
+    mov    [ARG3], rax
+    mov    [ARG3 + 8], rax
+    mov    [ARG3 + 16], rax
+    mov    [ARG3 + 24], rax
+    ret
+
+; ---------------------------------------------------------------- NaN-filtering stats, AVX2
+si_series_stats_valid_f64_avx2:     ; a=ARG1 n=ARG2 out=ARG3
+    test   ARG2, ARG2
+    jz     .ret
+    vxorpd ymm0, ymm0, ymm0         ; sum
+    vpxor  ymm3, ymm3, ymm3         ; 4x int64 valid count
+    mov    rax, 0x7FF0000000000000  ; +inf identity for min
+    vmovq  xmm1, rax
+    vunpcklpd xmm1, xmm1, xmm1
+    vinsertf128 ymm1, ymm1, xmm1, 1
+    mov    rax, 0xFFF0000000000000  ; -inf identity for max
+    vmovq  xmm2, rax
+    vunpcklpd xmm2, xmm2, xmm2
+    vinsertf128 ymm2, ymm2, xmm2, 1
+    mov    r11, ARG2
+    and    r11, -4
+    xor    r10d, r10d
+    xor    eax, eax
+    test   r11, r11
+    jz     .t
+.v:
+    cmp    r10, r11
+    jae    .h
+    vmovupd ymm4, [ARG1 + r10*8]
+    vcmppd ymm5, ymm4, ymm4, 0      ; non-NaN mask
+    vpsubq ymm3, ymm3, ymm5         ; count += 1 per non-NaN lane
+    vandpd ymm5, ymm4, ymm5         ; zero NaN lanes
+    vaddpd ymm0, ymm0, ymm5
+    vminpd ymm1, ymm4, ymm1         ; NaN in src1 -> keeps src2 (ymm1)
+    vmaxpd ymm2, ymm4, ymm2         ; NaN in src1 -> keeps src2 (ymm2)
+    add    r10, 4
+    jmp    .v
+.h:
+    vextractf128 xmm4, ymm0, 1
+    vaddpd xmm0, xmm0, xmm4
+    vunpckhpd xmm4, xmm0, xmm0
+    vaddsd xmm0, xmm0, xmm4
+    vextractf128 xmm4, ymm1, 1
+    vminpd xmm1, xmm1, xmm4
+    vunpckhpd xmm4, xmm1, xmm1
+    vminsd xmm1, xmm1, xmm4
+    vextractf128 xmm4, ymm2, 1
+    vmaxpd xmm2, xmm2, xmm4
+    vunpckhpd xmm4, xmm2, xmm2
+    vmaxsd xmm2, xmm2, xmm4
+    vextracti128 xmm4, ymm3, 1
+    vpaddq xmm3, xmm3, xmm4
+    vpsrldq xmm4, xmm3, 8
+    vpaddq xmm3, xmm3, xmm4
+    vmovq  rax, xmm3
+.t:
+    cmp    r10, ARG2
+    jae    .done
+    vmovsd xmm4, [ARG1 + r10*8]
+    vucomisd xmm4, xmm4
+    jp     .skip
+    inc    rax
+    vaddsd xmm0, xmm0, xmm4
+    vminsd xmm1, xmm4, xmm1
+    vmaxsd xmm2, xmm4, xmm2
+.skip:
+    inc    r10
+    jmp    .t
+.done:
+    test   rax, rax
+    jz     .all_nan
+    vmovsd [ARG3], xmm0
+    vmovsd [ARG3 + 8], xmm1
+    vmovsd [ARG3 + 16], xmm2
+    mov    [ARG3 + 24], rax
+    vzeroupper
+.ret:
+    ret
+.all_nan:
+    xor    eax, eax
+    mov    [ARG3], rax
+    mov    [ARG3 + 8], rax
+    mov    [ARG3 + 16], rax
+    mov    [ARG3 + 24], rax
+    vzeroupper
+    ret
 
 ; ---------------------------------------------------------------- regression sums, SSE2
 si_series_regress_f64_sse2:         ; x=ARG1 y=ARG2 n=ARG3 out=ARG4

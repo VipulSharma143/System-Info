@@ -91,11 +91,17 @@ NATIVE_API int si_stats_f32(const float* a, long long n, float threshold, double
 // ---------------------------------------------------------------------
 // Layout shared with Engine/Assembly/analytics/series_stats.asm.
 struct SiSeriesStats { double sum; double min; double max; };
+struct SiSeriesValidStats { double sum; double min; double max; long long count; };
 
 // Sum, smallest and largest of n doubles. The values must not contain NaN (filter missing samples first).
 // Returns 1 on success, 0 for n <= 0 or a null pointer. The sum is reassociated (SIMD lanes): it can differ from a
 // left-to-right sum in the last bits.
 NATIVE_API int si_series_stats(const double* a, long long n, SiSeriesStats* out);
+
+// Sum, smallest, largest and count of non-NaN elements in a[0..n). NaN marks missing samples and is skipped without
+// temporary allocation or filtering. Returns 1 when at least one non-NaN value was found, or 0 for n <= 0, null
+// pointers, or an all-NaN series (zeroing *out when out is non-null).
+NATIVE_API int si_series_stats_valid(const double* a, long long n, SiSeriesValidStats* out);
 
 // Least-squares slope of y against x (change of y per unit of x) over n points; neither array may contain NaN.
 // The points are shifted by the first one internally, so a large offset in x or y does not cost accuracy.

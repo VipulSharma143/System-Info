@@ -64,6 +64,17 @@ public static class SeriesEngine
         return true;
     }
 
+    /// <summary>Sum, smallest, largest and count of non-NaN values (NaN marks missing samples).</summary>
+    public static bool TryStatsValid(ReadOnlySpan<double> values, out (double Sum, double Min, double Max, long Count) result)
+    {
+        result = default;
+        if (!Accepts(values.Length)) return false;
+        var ok = NativeInterop.SeriesStatsValid(in MemoryMarshal.GetReference(values), values.Length, out var r) == 1;
+        result = ok ? (r.Sum, r.Min, r.Max, r.Count) : default;
+        CountNative();
+        return true;
+    }
+
     /// <summary>Least-squares slope of y against x; <paramref name="slope"/> is null when there is none (fewer than two points, no spread in x).</summary>
     public static bool TrySlope(ReadOnlySpan<double> x, ReadOnlySpan<double> y, out double? slope)
     {
@@ -220,6 +231,21 @@ public static class SeriesEngine
             double sum = 0, min = values[0], max = values[0];
             foreach (var v in values) { sum += v; if (v < min) min = v; if (v > max) max = v; }
             return (sum, min, max);
+        }
+
+        public static (double Sum, double Min, double Max, long Count) StatsValid(ReadOnlySpan<double> values)
+        {
+            double sum = 0, min = double.PositiveInfinity, max = double.NegativeInfinity;
+            long count = 0;
+            foreach (var v in values)
+            {
+                if (double.IsNaN(v)) continue;
+                count++;
+                sum += v;
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+            return count == 0 ? default : (sum, min, max, count);
         }
 
         public static int CountGe(ReadOnlySpan<double> values, double threshold)

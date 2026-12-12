@@ -12,7 +12,7 @@
 
 Read this before making changes — it's written to be scanned instead of exploring the whole repo cold. If this file and the code disagree, trust the code and update this file. `README.md` (fuller feature/architecture writeup + mermaid diagram) and `PROJECT_STATUS.md` (verification status, full history) go deeper if you need it.
 
-**Repo:** github.com/VipulSharma143/System-Info · **Current version:** 2.7.3 · **License:** MIT, Copyright (c) 2026 Vipul Sharma (`LICENSE`); third-party licenses in `THIRD_PARTY_NOTICES.md` — update it when a dependency is added or removed.
+**Repo:** github.com/VipulSharma143/System-Info · **Current version:** 2.7.7 · **License:** MIT, Copyright (c) 2026 Vipul Sharma (`LICENSE`); third-party licenses in `THIRD_PARTY_NOTICES.md` — update it when a dependency is added or removed.
 
 ## 📖 What it is
 
@@ -32,7 +32,7 @@ Real-time hardware telemetry (CPU/RAM/disk/network/processes/battery/GPU/system 
 - In-app self-update via GitHub Releases (since 2.2.0).
 - Background/startup preference (2.7.3): *always run in the background*, *do not run in the background* (default for every earlier install) or *run at system startup*; asked once on a fresh installation only (Windows installer page; first-launch dialog on Linux and on silent Windows installs), changeable on the System page.
 - Overlay page shows drive (SSD/NVMe/HDD) temperatures in a Drives tile next to the CPU, GPU and memory tiles.
-- Overview, Network and Processes were redesigned in 2.7.3 (headline + live cards; interface cards; grouped process list).
+- Overview, Network and Processes were redesigned in 2.7.3; the entire frontend gained a full modern design-system overhaul in **2.7.6** (`AppShell`, Bento `OverviewView`, `SettingsView` Appearance Studio with 6 themes, 6 bundled/system font options, 3 navigation layouts `rail`/`dock`/`topbar`, 2 densities `comfortable`/`compact`, monospace telemetry numerals toggle, and `QuickAppearanceMenu`).
 
 ## 🧰 Stack
 
@@ -42,7 +42,7 @@ Real-time hardware telemetry (CPU/RAM/disk/network/processes/battery/GPU/system 
 | Desktop shell | Tauri 2 (Rust, `win32job` on Windows) — native window, spawns/supervises the backend as a child process |
 | Backend | C#, .NET 10 Minimal API. No auth (loopback-only, single user). No ORM. |
 | Native engine | C++17 (CMake), called via P/Invoke — CPU topology/features, storage volumes, fans, GPU/VRAM, battery, benchmarks, memory bandwidth |
-| Assembly | x86-64 NASM: benchmark loops + SSE2/AVX2 vector kernels (`math/vector_math.asm`: add, dot, int32 sum; `memory/memory_kernels.asm`: xor checksum) behind runtime CPUID/XGETBV dispatch in `simd_dispatch.cpp`. Three tiers: AVX2 asm → SSE2 asm → portable C++; the start-up selftest demotes a failing tier, `SYSTEMINFO_NO_ASM=1` / `si_force_portable(1)` forces the portable one. A hand-written memcpy was removed in 2.4.8 (never beat libc, 0.95-1.0x) — re-add nothing without a benchmark that beats the portable path |
+| Assembly | x86-64 NASM: benchmark loops + SSE2/AVX2 vector kernels (`analytics/series_stats.asm` incl. `si_series_stats_valid_f64_{sse2,avx2}`, `analytics/series_scan.asm`, `math/vector_math.asm`, `math/stats_kernels.asm`, `memory/memory_kernels.asm`) behind runtime CPUID/XGETBV dispatch in `simd_dispatch.cpp`. Three tiers: AVX2 asm → SSE2 asm → portable C++; startup selftest demotes a failing tier, `SYSTEMINFO_NO_ASM=1` / `si_force_portable(1)` forces portable. Re-add nothing without a benchmark beating portable. |
 | Analytics | `AnalyticsService.cs` (in-process; was Python/FastAPI on :8001) — trend/bottleneck/stats over local snapshot files, 5 s result cache |
 | Storage | **No database.** Append-only local JSON Lines: `data/snapshots/{yyyy}/{MM}/{dd}.jsonl`, never deleted automatically (it grows until Reset data; the System page shows the size via `DataUsageService`), plus `data/battery/sessions.json` (charge/discharge sessions, the only history limited to 7 days). The System page's Reset data button calls `DataResetService`, then the frontend relaunches the app. (Previously MongoDB Atlas, before that PostgreSQL was the original target — both replaced deliberately for offline capability. Don't reintroduce a DB without discussion.) |
 | CI/CD | `.github/workflows/release.yml`: `version → tests → build-windows + build-linux (parallel) → release`, triggered by a new top `CHANGELOG.md` entry. `tests` is the reusable `tests.yml` (native/Assembly ctest on Linux + Windows/MSVC, C# tests, Rust supervisor tests); `tests.yml` also runs on every PR and non-main push. |
@@ -55,9 +55,9 @@ Real-time hardware telemetry (CPU/RAM/disk/network/processes/battery/GPU/system 
 frontend/src/          React app: components/{views,common,layout}, hooks/, lib/ (apiConfig.ts!), styles/, types/
                        Each view in components/views/ is a thin page that composes section files in a same-named subfolder
                        (views/overview/, network/, battery/, ram/ …). Shared pieces live in components/common/.
-                       Design system: styles/tokens.css (colours, radii, fonts) · base.css · components.css · alerts.css.
+                       Design system: styles/tokens.css (6 themes, 6 fonts, radii, densities) · base.css · components.css · alerts.css.
                        Every subsystem owns a hue (lib/hues.ts, `--hue-*`); `Panel hue=…` sets `--h`, and bars/glyphs/dots tint from it.
-                       Fonts are bundled (@fontsource-variable/bricolage-grotesque) — no network font requests; body text is the system font.
+                       Fonts are locally bundled (@fontsource-variable/{inter,plus-jakarta-sans,dm-sans,space-grotesk,jetbrains-mono}, SIL OFL 1.1) plus System Native — zero network font requests.
                        Live series come from ONE buffer (hooks/useDashboardHistory) fed by the snapshot already polled. Polled JSON keeps
                        the identity of unchanged sections (lib/share.ts) so memo()'d panels skip renders. Visited pages stay mounted inside
                        React <Activity>, which pauses their effects/polling while hidden. Never put numbers in raw `toFixed` per page —
@@ -65,14 +65,12 @@ frontend/src/          React app: components/{views,common,layout}, hooks/, lib/
                        Startup cache (frontend): lib/persisted.ts keeps the last /api/system/all snapshot (minus processes) in localStorage,
                        keyed by schema + APP_VERSION, so the dashboard renders before the backend answers; `stale` marks it until live data
                        arrives, and live-only features (history, updater, Processes) ignore it. Any miss is silent.
-                       components/ also holds SpeedTestCard plus four older analytics files (BottleneckTimeline, SpikeDetail,
-                       StatsSummary, TrendSummary) that nothing imports — the live ones are in views/analytics/.
-  views/                OverviewView, AnalyticsView, ProcessesView, CpuView, RamView, GpuView, OverlayView, StorageView, NetworkView, BatteryView, SystemView, UpdatesView
-  common/                Shared design-system primitives: Panel, Sparkline, UsageBar, States, Table, Segmented, StatusIndicator
-  hooks/                 useGpu (adapter list persisted, live polled only while the GPU tab is open), usePolling (the one fetch loop; optional `persist` cache), useSystemMetrics, useSystemInfo, useSystemGpu, useAnalytics, useSpeedTest, useServiceControl, useUpdater, useTheme
+  views/                OverviewView, AnalyticsView, ProcessesView, CpuView, RamView, GpuView, OverlayView, StorageView, NetworkView, BatteryView, SystemView, UpdatesView, SettingsView
+  common/                Shared design-system primitives: Panel, Sparkline, UsageBar, UsageRing, States, Table, Segmented, SearchControl, StatusIndicator
+  hooks/                 useGpu (adapter list persisted, live polled only while GPU tab open), usePolling, useSystemMetrics, useSystemInfo, useSystemGpu, useAnalytics, useSpeedTest, useServiceControl, useUpdater, useAppearance (useTheme shim), useDashboardHistory, useProcessHistory, useFailureAlerts
 frontend/src-tauri/     Rust shell: supervisor.rs (Tauri-free lifecycle core), process.rs (resource lookup + command building), commands.rs
                         (IPC commands: start_services/stop_services/get_service_status/exit_app, prepare_for_update/log_update_event/
-                        diagnose_update_check, get_startup_behavior/set_startup_behavior/begin_restart — deliberately no
+                        diagnose_update_check, get_startup_behavior/set_startup_behavior/begin_restart, open_external_url — deliberately no
                         tauri-plugin-shell / no generic command execution), shell.rs (preference state, tray, close handling, quit),
                         settings.rs (settings.json + fresh-vs-update decision), autostart.rs (Run key / XDG autostart entry),
                         instance.rs (one-instance-per-user loopback handshake), installer-hooks.nsh (Windows installer page + Run key);
@@ -189,11 +187,11 @@ Release = push a new top `CHANGELOG.md` entry to `main`. Pipeline: `version` job
 - **Drive / board / memory sensors (2.6.8):** `HardwareSensorSelection` holds the rules both platforms share (drop 0 °C / −127 °C / 0 V, no estimates, warning/critical entries are limits, not readings). Linux: `LinuxHwmonReader` classifies `/sys/class/hwmon` devices by the name their driver registers (`nvme`, `drivetemp`, `spd5118`/`jc42`, an allow-list of board chip names); CPU, GPU and battery hwmons belong to other pages and must stay out. Windows: `LibreHardwareBoardSensorSource` is a THIRD `Computer` (storage, motherboard, embedded controller, optionally memory; no CPU) with the same rule as the GPU source — opened once, closed only at shutdown, never reopened — and a motherboard's SuperIO chips are `SubHardware` that only report after being updated. DIMM sensing on Windows stays off unless `SYSTEMINFO_DIMM_SENSORS=1` (SMBus access can misbehave on some machines); do not turn it on by default without testing on real hardware. The CPU tab's hottest/busiest core rows are pure functions in `cpu/model.ts`.
 - **2.4.8 — polling:** use `scheduleWhenVisible` (lib/visibility.ts) for any new poll loop so hidden windows stop fetching.
 
-- **Never hardcode an API host/port** outside `frontend/src/lib/apiConfig.ts`. Packaged builds get an OS-assigned/non-fixed backend port — a hardcoded `localhost:5132` broke the shipped app once already. Prod uses same-origin relative URLs (`import.meta.env.DEV ? 'http://localhost:5132' : ''`).
+- **Never hardcode an API host/port** outside `frontend/src/lib/apiConfig.ts` (`http://localhost:5132` in Vite dev, `http://127.0.0.1:5132` inside Tauri shell, relative `''` when served from backend `wwwroot`).
 - **`wwwroot` copy must happen as a CI shell step before `dotnet publish`**, not an MSBuild `BeforeTargets="Publish"` target — the SDK decides publishable `wwwroot` content at project-evaluation time, before any target runs, so a target-based copy silently ships an empty `wwwroot`.
 - **Never manually create a release git tag.** A broken/premature tag permanently blocked a version once under the old multi-workflow (`workflow_run`-linked) chain, which had no atomic tag+release guarantee; the current single `release.yml` with job-level `needs:` fixes this, but don't defeat it by tagging by hand.
 - Windows DXGI/system-lib links need an explicit `target_link_libraries(...)` in `CMakeLists.txt` — an MSVC-only `#pragma comment(lib,...)` silently no-ops on other toolchains (e.g. mingw).
-- Don't add a generic Tauri command/shell-execution bridge. `commands.rs` intentionally exposes exactly 4 named commands and nothing else.
+- Don't add a generic Tauri command/shell-execution bridge. `commands.rs` intentionally exposes only the named commands above (lifecycle, updater, startup behavior, allowlisted About links) and nothing else.
 - **Don't reintroduce a second runtime or a second process for analytics** (Python, Node, anything frozen with PyInstaller-style tooling). It was tried, and cost a PyInstaller build per platform, a hidden-import failure mode that built cleanly but crashed on launch, a second port with its own health check and a proxy hop, and a Job Object workaround — all to run ~800 lines of arithmetic over files the backend already owns. Full account in `PROJECT_STATUS.md`.
 - **Never hold a lock across a readiness wait, and never block in a sync Tauri command.** Sync commands run on the UI thread; this froze the window on slow cold starts once. `get_service_status` must stay lock-free and do no I/O.
 - **Keep every native export exception-free and bounds-checked.** An exception crossing the `extern "C"` boundary into .NET kills the process. Use the `std::error_code` filesystem overloads, validate buffers, report unknown as `-1`/`0` return — never a fabricated zero.
@@ -209,7 +207,7 @@ Windows physical-RAM reader (`si_dmi_load_table` → `GetSystemFirmwareTable('RS
 
 Background/startup behaviour (2.7.3): the Rust shell compiles and the std-only parts (settings, autostart entry, one-instance handshake) have tests, and the installer hook compiles with `makensis` in the template's include order, but the Windows installer page, the tray, hide-on-close and start-at-sign-in have not been run on real Windows or on a real Linux desktop (GNOME needs the AppIndicator extension to show a tray icon). The redesigned Overview/Network/Processes pages and the Overlay Drives tile are covered by view-model tests and a production build, not by looking at them on screen.
 
-Windows battery IOCTL detail + DXGI-linked GPU reads — implemented, not hardware-verified (no Windows/dotnet toolchain in the environment that most recently extended them; Windows cross-compilation via mingw-w64 was verified in isolation only). GPU detection is split across two unreconciled code paths (Windows structured provider vs. Linux native-engine path — see Architecture above). Multi-GPU engine-to-adapter attribution on Windows (parses `_phys_N_` from perf-counter instance names) is unverified against real dual-GPU hardware. No retention/TTL on snapshot storage (grows unbounded — accepted tradeoff, not a bug to silently fix). Automated tests exist for the native/Assembly layer, the C# analytics + native wrappers, and the Rust supervisor, and CI gates releases on them; there are no frontend tests and nothing automatically exercises an *installed* build — the 2.3.0 changes (supervisor rewrite, in-process analytics, new native functions) had not been run from a real installer when this was written. The Windows-only C# (WMI provider) has only ever been compiled by CI. `docs/` is an empty placeholder. No `LICENSE` file.
+Windows battery IOCTL detail + DXGI-linked GPU reads — implemented, not hardware-verified (no Windows/dotnet toolchain in the environment that most recently extended them; Windows cross-compilation via mingw-w64 was verified in isolation only). GPU detection is split across two unreconciled code paths (Windows structured provider vs. Linux native-engine path — see Architecture above). Multi-GPU engine-to-adapter attribution on Windows (parses `_phys_N_` from perf-counter instance names) is unverified against real dual-GPU hardware. No retention/TTL on snapshot storage (grows unbounded — accepted tradeoff, not a bug to silently fix). Automated tests cover the native/Assembly layer (`ctest`), C# analytics + native wrappers (`SystemMonitor.Tests`), Rust supervisor (`supervisor-tests`), and frontend (`frontend/tests`: 139 tests across 43 suites); nothing automatically exercises an *installed* build. `docs/` is an empty placeholder; `LICENSE` is MIT at repo root.
 
 ## 📜 Behavioral contracts (do not break)
 

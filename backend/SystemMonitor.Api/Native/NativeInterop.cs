@@ -130,8 +130,14 @@ public static class NativeInterop
     [StructLayout(LayoutKind.Sequential)]
     internal struct SiSeriesStats { public double Sum; public double Min; public double Max; }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct SiSeriesValidStats { public double Sum; public double Min; public double Max; public long Count; }
+
     [DllImport("systemmonitor_native", EntryPoint = "si_series_stats")]
     internal static extern int SeriesStats(in double a, long n, out SiSeriesStats result);
+
+    [DllImport("systemmonitor_native", EntryPoint = "si_series_stats_valid")]
+    internal static extern int SeriesStatsValid(in double a, long n, out SiSeriesValidStats result);
 
     [DllImport("systemmonitor_native", EntryPoint = "si_series_slope")]
     internal static extern int SeriesSlope(in double x, in double y, long n, out double slope);

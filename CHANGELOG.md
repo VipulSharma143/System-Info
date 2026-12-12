@@ -3,6 +3,22 @@
 All notable changes to SystemInfo are documented here.
 
 ## [Unreleased]
+## [2.7.7] - 2026-12-12
+
+### Added
+
+- **Single-pass NaN-skipping SIMD statistics kernels (`si_series_stats_valid`).** Added x86-64 NASM (`AVX2` and `SSE2`) kernels with C++17 dispatch, boundary/misalignment selftests, and `SeriesEngine.TryStatsValid` managed bindings.
+- **Module READMEs & visual architecture diagrams.** Added `Engine/README.md` and rewrote `frontend/README.md` with 3D layered stack models, Mermaid runtime ISA dispatch diagrams, and UI telemetry dataflow graphs.
+
+### Changed
+
+- **Zero-allocation CPU history statistics.** Wired `AnalyticsService.GetStatsAsync` directly to `si_series_stats_valid`, eliminating temporary heap allocations and `yield return` enumerator overhead when summarizing snapshots with missing (`NaN`) samples (reaching `30.63 GB/s` on AVX2 vs `7.73 GB/s` portable in L1 cache).
+- **Updated documentation across the repository.** Enhanced `README.md`, `AGENT.md`, and `PROJECT_STATUS.md` with 3D architecture layer diagrams, Mermaid sequence/flowchart diagrams, measured native throughput tables, and current file inventories.
+
+### Notes
+
+- This is a normal update: install it over your current version and your saved data and preferences are kept.
+
 ## [2.7.6] - 2026-12-08
 
 ### Added

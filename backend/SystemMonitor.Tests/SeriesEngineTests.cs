@@ -37,6 +37,10 @@ static class SeriesEngineTests
             Check(SeriesEngine.TryStats(span, out var st) && Near(st.Sum, SeriesEngine.Reference.Stats(span).Sum)
                   && st.Min == SeriesEngine.Reference.Stats(span).Min && st.Max == SeriesEngine.Reference.Stats(span).Max, $"stats n={n} off={offset}");
 
+            var refValid = SeriesEngine.Reference.StatsValid(gaps);
+            Check(SeriesEngine.TryStatsValid(gaps, out var sv) && sv.Count == refValid.Count
+                  && Near(sv.Sum, refValid.Sum) && sv.Min == refValid.Min && sv.Max == refValid.Max, $"valid stats n={n} off={offset}");
+
             foreach (var thr in new[] { 0.0, 50.0, 90.0, 101.0 })
             {
                 Check(SeriesEngine.TryCountGe(gaps, thr, out var cnt) && cnt == SeriesEngine.Reference.CountGe(gaps, thr), $"count n={n} thr={thr}");
@@ -51,7 +55,12 @@ static class SeriesEngineTests
 
         // ---- series shorter than the threshold are left to plain C#
         Check(!SeriesEngine.TryStats(new double[10], out _), "a short series is not sent to the engine");
+        Check(!SeriesEngine.TryStatsValid(new double[10], out _), "a short valid-stats series is not sent to the engine");
         Check(!SeriesEngine.TryFindRuns(new double[SeriesEngine.MinNativeLength - 1], 1, 1, out _), "a series just under the threshold is not sent either");
+        {
+            var allNan = Enumerable.Repeat(double.NaN, SeriesEngine.MinNativeLength + 17).ToArray();
+            Check(SeriesEngine.TryStatsValid(allNan, out var allNanRes) && allNanRes.Count == 0 && allNanRes.Sum == 0 && allNanRes.Min == 0 && allNanRes.Max == 0, "all-NaN series reports Count=0 cleanly");
+        }
 
         // ---- more runs than the first buffer holds
         {

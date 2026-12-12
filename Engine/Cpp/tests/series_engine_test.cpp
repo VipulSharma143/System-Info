@@ -16,6 +16,8 @@ extern "C" {
 struct SiSeriesRegress { double sx, sy, sxy, sxx; };
 void   si_series_stats_f64_sse2(const double*, size_t, SiSeriesStats*);
 void   si_series_stats_f64_avx2(const double*, size_t, SiSeriesStats*);
+void   si_series_stats_valid_f64_sse2(const double*, size_t, SiSeriesValidStats*);
+void   si_series_stats_valid_f64_avx2(const double*, size_t, SiSeriesValidStats*);
 void   si_series_regress_f64_sse2(const double*, const double*, size_t, SiSeriesRegress*);
 void   si_series_regress_f64_avx2(const double*, const double*, size_t, SiSeriesRegress*);
 size_t si_series_count_ge_f64_avx2(const double*, size_t, const double*);
@@ -52,6 +54,14 @@ static void test_arguments() {
     CHECK(si_series_stats(v, 3, nullptr) == 0);
     CHECK(si_series_stats(v, 3, &st) == 1 && st.sum == 6 && st.min == 1 && st.max == 3);
     double one = 7.5; CHECK(si_series_stats(&one, 1, &st) == 1 && st.sum == 7.5 && st.min == 7.5 && st.max == 7.5);
+    SiSeriesValidStats vst{1, 2, 3, 4};
+    CHECK(si_series_stats_valid(nullptr, 3, &vst) == 0 && vst.count == 0);
+    CHECK(si_series_stats_valid(v, 0, &vst) == 0 && vst.count == 0);
+    CHECK(si_series_stats_valid(v, -1, &vst) == 0 && vst.count == 0);
+    CHECK(si_series_stats_valid(v, 3, nullptr) == 0);
+    double allMissing[5] = {std::nan(""), std::nan(""), std::nan(""), std::nan(""), std::nan("")};
+    CHECK(si_series_stats_valid(allMissing, 5, &vst) == 0 && vst.count == 0 && vst.sum == 0.0 && vst.min == 0.0 && vst.max == 0.0);
+    CHECK(si_series_stats_valid(v, 3, &vst) == 1 && vst.count == 3 && vst.sum == 6 && vst.min == 1 && vst.max == 3);
     CHECK(si_series_slope(v, v, 1, &slope) == 0);
     CHECK(si_series_slope(nullptr, v, 3, &slope) == 0);
     double flat[3] = {5, 5, 5};
@@ -76,6 +86,14 @@ static void test_against_reference() {
         double sum = 0, lo = a[0], hi = a[0];
         for (double v : a) { sum += v; lo = std::fmin(lo, v); hi = std::fmax(hi, v); }
         CHECK(near(st.sum, sum) && st.min == lo && st.max == hi);
+
+        SiSeriesValidStats vst{};
+        double vsum = 0, vlo = 1e300, vhi = -1e300; long long vcnt = 0;
+        for (double v : c) if (!std::isnan(v)) { ++vcnt; vsum += v; vlo = std::fmin(vlo, v); vhi = std::fmax(vhi, v); }
+        const int vok = si_series_stats_valid(c.data(), (long long)n, &vst);
+        CHECK(vok == (vcnt > 0 ? 1 : 0) && vst.count == vcnt);
+        if (vcnt > 0) CHECK(near(vst.sum, vsum) && vst.min == vlo && vst.max == vhi);
+        else CHECK(vst.sum == 0.0 && vst.min == 0.0 && vst.max == 0.0);
 
         // slope against a centred two-pass computation in long double
         std::vector<double> x(n);
@@ -142,6 +160,8 @@ static void test_nan_semantics() {
     long long all[8] = {0};
     CHECK(si_series_find_runs(a.data(), (long long)a.size(), 50, 1, all, 4) == 3 && all[4] == 9 && all[5] == 9);
     CHECK(si_series_find_runs(a.data(), (long long)a.size(), 50, 2, all, 4) == 2);   // minimum length drops the single value at the end
+    SiSeriesValidStats vst{};
+    CHECK(si_series_stats_valid(a.data(), (long long)a.size(), &vst) == 1 && vst.count == 6 && near(vst.sum, 445.0) && vst.min == 50.0 && vst.max == 95.0);
 }
 
 static void test_tiers_directly() {
@@ -157,6 +177,10 @@ static void test_tiers_directly() {
         CHECK(near(s2.sum, sum) && s2.min == lo && s2.max == hi);
         if (avx2) { si_series_stats_f64_avx2(a.data() + 1, n, &s3); CHECK(near(s3.sum, sum) && s3.min == lo && s3.max == hi); }
         (void)ref;
+        SiSeriesValidStats vs2{}, vs3{};
+        si_series_stats_valid_f64_sse2(a.data() + 1, n, &vs2);
+        CHECK(vs2.count == (long long)n && near(vs2.sum, sum) && vs2.min == lo && vs2.max == hi);
+        if (avx2) { si_series_stats_valid_f64_avx2(a.data() + 1, n, &vs3); CHECK(vs3.count == (long long)n && near(vs3.sum, sum) && vs3.min == lo && vs3.max == hi); }
         SiSeriesRegress r2{}, r3{};
         double sx = 0, sy = 0, sxy = 0, sxx = 0;
         for (size_t i = 0; i < n; i++) { sx += a[1 + i]; sy += b[1 + i]; sxy += b[1 + i] * a[1 + i]; sxx += a[1 + i] * a[1 + i]; }
@@ -179,13 +203,13 @@ static void test_no_overread() {
         double* b = (double*)(map + page) - n;
         for (size_t i = 0; i < n; i++) a[i] = (double)i + 1.0;
         const double thr = 3.0;
-        SiSeriesStats st{}; SiSeriesRegress rg{};
-        si_series_stats_f64_sse2(a, n, &st); si_series_regress_f64_sse2(a, b, n, &rg);
+        SiSeriesStats st{}; SiSeriesValidStats vst{}; SiSeriesRegress rg{};
+        si_series_stats_f64_sse2(a, n, &st); si_series_stats_valid_f64_sse2(a, n, &vst); si_series_regress_f64_sse2(a, b, n, &rg);
         (void)si_series_find_ge_f64_sse2(a, n, 0, &thr);
         (void)si_series_find_nge_f64_sse2(a, n, 0, &thr);
         (void)si_series_find_ge_f64_sse2(a, n, n / 2, &thr);
         if (avx2) {
-            si_series_stats_f64_avx2(a, n, &st); si_series_regress_f64_avx2(a, b, n, &rg);
+            si_series_stats_f64_avx2(a, n, &st); si_series_stats_valid_f64_avx2(a, n, &vst); si_series_regress_f64_avx2(a, b, n, &rg);
             (void)si_series_count_ge_f64_avx2(a, n, &thr);
             (void)si_series_find_ge_f64_avx2(a, n, 0, &thr);
             (void)si_series_find_nge_f64_avx2(a, n, 0, &thr);

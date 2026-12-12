@@ -114,7 +114,6 @@ public sealed class AnalyticsService
         var samples = await LoadAsync(minutes, ct);
         if (samples.Count == 0) return new StatsResult(0, null, null, EmptyMessage, null, null);
 
-        IEnumerable<double?> Cpu() { for (int i = 0; i < samples.Count; i++) if (!double.IsNaN(samples.Cpu[i])) yield return samples.Cpu[i]; }
         IEnumerable<double?> Net(int iface, double[] column) { for (int k = 0; k < samples.EntryCount; k++) if (samples.NetIface[k] == iface) yield return double.IsNaN(column[k]) ? null : column[k]; }
 
         // Interfaces in the order they first appear in the history.
@@ -125,7 +124,7 @@ public sealed class AnalyticsService
 
         return new StatsResult(
             samples.Count, Iso(samples.Ts(0)), Iso(samples.Ts(samples.Count - 1)), null,
-            Summarize(Cpu()),
+            SummarizeValid(samples.Cpu.AsSpan(0, samples.Count)),
             order.ToDictionary(i => samples.Names[i], i => new NetworkStat(Summarize(Net(i, samples.Rx)), Summarize(Net(i, samples.Tx)))));
     }
 
@@ -327,6 +326,17 @@ public sealed class AnalyticsService
         }
         var fraction = above / (double)chunk.Length;
         return fraction >= 0.5 ? "combined_load" : "cpu_bound";
+    }
+
+    private static StatSummary? SummarizeValid(ReadOnlySpan<double> values)
+    {
+        if (!SeriesEngine.TryStatsValid(values, out var s))
+        {
+            SeriesEngine.CountManaged();
+            s = SeriesEngine.Reference.StatsValid(values);
+        }
+        if (s.Count == 0) return null;
+        return new StatSummary(Math.Round(s.Sum / s.Count, 2), Math.Round(s.Min, 2), Math.Round(s.Max, 2), (int)s.Count);
     }
 
     private static StatSummary? Summarize(IEnumerable<double?> values)

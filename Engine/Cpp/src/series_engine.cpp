@@ -11,11 +11,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 extern "C" {
 void   si_series_stats_f64_sse2(const double*, size_t, SiSeriesStats*);
 void   si_series_stats_f64_avx2(const double*, size_t, SiSeriesStats*);
+void   si_series_stats_valid_f64_sse2(const double*, size_t, SiSeriesValidStats*);
+void   si_series_stats_valid_f64_avx2(const double*, size_t, SiSeriesValidStats*);
 struct SiSeriesRegress { double sx, sy, sxy, sxx; };   // layout shared with series_stats.asm
 void   si_series_regress_f64_sse2(const double*, const double*, size_t, SiSeriesRegress*);
 void   si_series_regress_f64_avx2(const double*, const double*, size_t, SiSeriesRegress*);
@@ -36,6 +39,22 @@ void port_stats(const double* a, size_t n, SiSeriesStats* o) {
     for (size_t i = 0; i < n; i++) { sum += a[i]; lo = std::min(lo, a[i]); hi = std::max(hi, a[i]); }
     o->sum = sum; o->min = lo; o->max = hi;
 }
+void port_stats_valid(const double* a, size_t n, SiSeriesValidStats* o) {
+    double sum = 0.0;
+    double lo = std::numeric_limits<double>::infinity();
+    double hi = -std::numeric_limits<double>::infinity();
+    long long count = 0;
+    for (size_t i = 0; i < n; i++) {
+        const double v = a[i];
+        if (std::isnan(v)) continue;
+        ++count;
+        sum += v;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    if (count == 0) *o = {0.0, 0.0, 0.0, 0};
+    else { o->sum = sum; o->min = lo; o->max = hi; o->count = count; }
+}
 void port_regress(const double* x, const double* y, size_t n, SiSeriesRegress* o) {
     double sx = 0, sy = 0, sxy = 0, sxx = 0;
     for (size_t i = 0; i < n; i++) { sx += x[i]; sy += y[i]; sxy += y[i] * x[i]; sxx += x[i] * x[i]; }
@@ -49,6 +68,9 @@ size_t port_find_nge(const double* a, size_t n, size_t start, const double* t) {
 // ---- tier dispatch (2 = AVX2, 1 = SSE2, anything else = portable) ----
 void k_stats(const double* a, size_t n, SiSeriesStats* o) {
     switch (si_active_isa()) { case 2: si_series_stats_f64_avx2(a, n, o); break; case 1: si_series_stats_f64_sse2(a, n, o); break; default: port_stats(a, n, o); }
+}
+void k_stats_valid(const double* a, size_t n, SiSeriesValidStats* o) {
+    switch (si_active_isa()) { case 2: si_series_stats_valid_f64_avx2(a, n, o); break; case 1: si_series_stats_valid_f64_sse2(a, n, o); break; default: port_stats_valid(a, n, o); }
 }
 void k_regress(const double* x, const double* y, size_t n, SiSeriesRegress* o) {
     switch (si_active_isa()) { case 2: si_series_regress_f64_avx2(x, y, n, o); break; case 1: si_series_regress_f64_sse2(x, y, n, o); break; default: port_regress(x, y, n, o); }
@@ -72,6 +94,13 @@ int si_series_stats(const double* a, long long n, SiSeriesStats* out) {
     if (n <= 0 || !a || !out) return 0;
     k_stats(a, static_cast<size_t>(n), out);
     return 1;
+}
+
+int si_series_stats_valid(const double* a, long long n, SiSeriesValidStats* out) {
+    if (!out) return 0;
+    if (n <= 0 || !a) { *out = {0.0, 0.0, 0.0, 0}; return 0; }
+    k_stats_valid(a, static_cast<size_t>(n), out);
+    return out->count > 0 ? 1 : 0;
 }
 
 int si_series_slope(const double* x, const double* y, long long n, double* slopeOut) {
@@ -139,11 +168,11 @@ long long si_series_collect_ge(const double* a, long long n, double threshold, c
 
 // Checks one assembly tier (1 = SSE2, 2 = AVX2) against the portable code across boundary lengths and misaligned
 // pointers. Returns 0 when everything matches, otherwise a bitmask: 1 = stats, 2 = regression sums, 4 = count,
-// 8 = find first at/above, 16 = find first not at/above.
+// 8 = find first at/above, 16 = find first not at/above, 32 = NaN-skipping valid stats.
 int si_series_selftest_impl(int isa) {
     const size_t lens[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 100, 1000, 4099};
     const size_t maxN = 4099 + 8;
-    std::vector<double> a(maxN + 4), b(maxN + 4), withNan(maxN + 4);
+    std::vector<double> a(maxN + 4), b(maxN + 4), withNan(maxN + 4), allNan(64 + 4, std::nan(""));
     uint32_t seed = 987654321u;
     auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return seed; };
     for (size_t i = 0; i < a.size(); i++) {
@@ -164,6 +193,19 @@ int si_series_selftest_impl(int isa) {
                 port_stats(pa, n, &want);
                 if (isa == 2) si_series_stats_f64_avx2(pa, n, &got); else si_series_stats_f64_sse2(pa, n, &got);
                 if (!near(got.sum, want.sum) || got.min != want.min || got.max != want.max) fail |= 1;
+
+                for (const double* src : {pa, pn}) {
+                    SiSeriesValidStats vw{}, vg{-1, -1, -1, -1};
+                    port_stats_valid(src, n, &vw);
+                    if (isa == 2) si_series_stats_valid_f64_avx2(src, n, &vg); else si_series_stats_valid_f64_sse2(src, n, &vg);
+                    if (vg.count != vw.count || !near(vg.sum, vw.sum) || vg.min != vw.min || vg.max != vw.max) fail |= 32;
+                }
+                if (n <= 64) {
+                    SiSeriesValidStats vgAll{-1, -1, -1, -1};
+                    const double* pAll = allNan.data() + off;
+                    if (isa == 2) si_series_stats_valid_f64_avx2(pAll, n, &vgAll); else si_series_stats_valid_f64_sse2(pAll, n, &vgAll);
+                    if (vgAll.count != 0 || vgAll.sum != 0.0 || vgAll.min != 0.0 || vgAll.max != 0.0) fail |= 32;
+                }
 
                 SiSeriesRegress rw{}, rg{-1, -1, -1, -1};
                 port_regress(pa, pb, n, &rw);
